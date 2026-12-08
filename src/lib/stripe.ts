@@ -17,7 +17,9 @@ export const FOUNDING_METADATA = { founding: 'true' } as const;
 
 /**
  * How many founding spots are left in each region. Counts every subscription ever tagged as
- * founding, including cancelled ones, so a spot isn't freed up by someone cancelling.
+ * founding (including cancelled ones, so a spot isn't freed up by someone cancelling), plus
+ * founding checkouts that are still open, so two vendors can't be promised the last spot at once.
+ * Uses Stripe's list endpoints rather than search, because search can lag by a minute or more.
  * A founding subscription with no region on it is counted against the South.
  * Returns null if Stripe isn't configured or can't be reached.
  */
@@ -26,19 +28,18 @@ export async function foundingSpotsByRegion(): Promise<Record<RegionId, number> 
   if (!stripe) return null;
   try {
     const used = Object.fromEntries(FOUNDING_REGIONS.map((r) => [r.id, 0])) as Record<RegionId, number>;
-    let page: string | undefined;
-    do {
-      const result = await stripe.subscriptions.search({
-        query: "metadata['founding']:'true'",
-        limit: 100,
-        page,
-      });
-      for (const sub of result.data) {
-        const region = sub.metadata?.region;
-        used[isRegionId(region) ? region : 'south'] += 1;
-      }
-      page = result.has_more ? (result.next_page ?? undefined) : undefined;
-    } while (page);
+    const count = (metadata: Stripe.Metadata | null | undefined) => {
+      if (metadata?.founding !== 'true') return;
+      const region = metadata.region;
+      used[isRegionId(region) ? region : 'south'] += 1;
+    };
+    for await (const sub of stripe.subscriptions.list({ status: 'all', limit: 100 })) {
+      count(sub.metadata);
+    }
+    // Founding checkouts that are open right now hold their spot until they finish or expire (30 minutes)
+    for await (const session of stripe.checkout.sessions.list({ status: 'open', limit: 100 })) {
+      count(session.metadata);
+    }
     return Object.fromEntries(
       FOUNDING_REGIONS.map((r) => [r.id, Math.max(0, r.spots - used[r.id])])
     ) as Record<RegionId, number>;

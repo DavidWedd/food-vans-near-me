@@ -8,6 +8,7 @@ import { createClient } from '@/lib/supabase/server';
 import { isInLiveArea } from '@/lib/regions';
 import { hasFeature } from '@/lib/plans';
 import { syncVendorByEmail } from '@/lib/stripe-sync';
+import { notifyNewListing } from '@/lib/notify';
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; error: string };
 
@@ -100,6 +101,7 @@ export async function saveListing(formData: FormData): Promise<ActionResult> {
     if (!error) {
       // If they've already signed up through Stripe, pick up their plan straight away
       await syncVendorByEmail(user.email);
+      after(() => notifyNewListing({ businessName: business_name, suburb: fields.suburb, ownerEmail: user.email }));
       refreshPublic();
       return { ok: true, message: 'Thanks! Your listing is in. We\'ll check it and put you on the map, usually within a day.' };
     }

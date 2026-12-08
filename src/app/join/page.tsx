@@ -45,7 +45,7 @@ const FAQS = [
   },
   {
     q: 'What is the founding vendor offer?',
-    a: 'We have 15 founding spots for Tasmanian food vans, coffee carts and mobile food businesses, shared across the state: 6 in the South, 4 in the North, 3 in the North West and 2 on the East Coast. Founding vendors get any plan free for 12 months. No credit card needed. We\'ll remind you well before the free year ends, and you only pay if you add a card and choose to continue.',
+    a: 'We have 15 founding spots for Tasmanian food vans, coffee carts and mobile food businesses, shared across the state: 6 in the South, 4 in the North, 3 in the North West and 2 on the East Coast. Founding vendors get any plan free for 12 months. No credit card needed. We\'ll email you before the free year ends, and you only pay if you add a card and choose to continue.',
   },
   {
     q: 'Can I cancel anytime?',
@@ -59,23 +59,23 @@ function FeatureRow({ label, basic, pro, premium }: { label: string; basic: bool
       <td className="py-3 pr-4 text-[14px]" style={{ color: 'var(--text)' }}>{label}</td>
       <td className="text-center py-3">
         {basic ? (
-          <Check size={16} style={{ color: 'var(--success)', margin: 'auto' }} />
+          <Check size={16} aria-label="Included" style={{ color: 'var(--success)', margin: 'auto' }} />
         ) : (
-          <XIcon size={16} style={{ color: 'var(--muted)', margin: 'auto' }} />
+          <XIcon size={16} aria-label="Not included" style={{ color: 'var(--muted)', margin: 'auto' }} />
         )}
       </td>
       <td className="text-center py-3">
         {pro ? (
-          <Check size={16} style={{ color: 'var(--success)', margin: 'auto' }} />
+          <Check size={16} aria-label="Included" style={{ color: 'var(--success)', margin: 'auto' }} />
         ) : (
-          <XIcon size={16} style={{ color: 'var(--muted)', margin: 'auto' }} />
+          <XIcon size={16} aria-label="Not included" style={{ color: 'var(--muted)', margin: 'auto' }} />
         )}
       </td>
       <td className="text-center py-3">
         {premium ? (
-          <Check size={16} style={{ color: 'var(--success)', margin: 'auto' }} />
+          <Check size={16} aria-label="Included" style={{ color: 'var(--success)', margin: 'auto' }} />
         ) : (
-          <XIcon size={16} style={{ color: 'var(--muted)', margin: 'auto' }} />
+          <XIcon size={16} aria-label="Not included" style={{ color: 'var(--muted)', margin: 'auto' }} />
         )}
       </td>
     </tr>
