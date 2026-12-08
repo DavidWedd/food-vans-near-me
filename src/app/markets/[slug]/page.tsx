@@ -46,12 +46,15 @@ export default async function MarketPage({ params }: Props) {
   const name = words(market.name);
 
   // Trading there right now: tapped "I'm here" within 400 m of the market, or named the market
-  const here = vendors.filter((v) => {
-    if (!isVendorLive(v.location) || v.location?.source !== 'live') return false;
-    const nearby = distanceKm({ lat: market.lat, lng: market.lng }, v.location) <= 0.4;
-    const named = v.location.event_name ? words(v.location.event_name).includes(name) || name.includes(words(v.location.event_name)) : false;
-    return nearby || named;
-  });
+  // (A van with several pins counts if any of them is here)
+  const here = vendors.filter((v) =>
+    (v.live_locations ?? []).some((spot) => {
+      if (!isVendorLive(spot)) return false;
+      const nearby = distanceKm({ lat: market.lat, lng: market.lng }, spot) <= 0.4;
+      const named = spot.event_name ? words(spot.event_name).includes(name) || name.includes(words(spot.event_name)) : false;
+      return nearby || named;
+    })
+  );
   // Regulars: their weekly times mention this market
   const regulars = vendors.filter(
     (v) => !here.some((h) => h.id === v.id) && v.schedule?.some((s) => words(s.location_name).includes(name))

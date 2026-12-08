@@ -107,10 +107,12 @@ export function matchesText(v: Vendor, query: string): boolean {
   );
 }
 
-function vendorPoint(v: Vendor): { lat: number; lng: number } | null {
-  if (v.location?.lat != null && v.location?.lng != null) return v.location;
+/** Where a van can be found: every live pin, or else its current/usual spot. */
+export function vendorPoints(v: Vendor): { lat: number; lng: number }[] {
+  if (v.live_locations?.length) return v.live_locations;
+  if (v.location?.lat != null && v.location?.lng != null) return [v.location];
   const s = v.schedule?.find((e) => e.lat != null && e.lng != null);
-  return s ? { lat: s.lat as number, lng: s.lng as number } : null;
+  return s ? [{ lat: s.lat as number, lng: s.lng as number }] : [];
 }
 
 export function filterVendors(vendors: Vendor[], filters: FilterState): Vendor[] {
@@ -122,8 +124,9 @@ export function filterVendors(vendors: Vendor[], filters: FilterState): Vendor[]
   if (centre) {
     return vendors
       .map((v) => {
-        const p = vendorPoint(v);
-        return { ...v, distance_km: p ? distanceKm(centre, p) : undefined };
+        // A van with several pins counts from whichever is closest
+        const points = vendorPoints(v);
+        return { ...v, distance_km: points.length ? Math.min(...points.map((p) => distanceKm(centre, p))) : undefined };
       })
       .filter((v) => v.distance_km !== undefined && v.distance_km <= filters.radius)
       .filter((v) => passesFilters(v, { ...filters, searchQuery: '' }))

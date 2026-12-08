@@ -192,13 +192,36 @@ export function VendorProfile({ vendor, similarVendors, enquiriesEnabled = false
                   </span>
                 )}
               </div>
-              {vendor.location?.source === 'live' && (vendor.location.event_name || vendor.location.suburb) && (
+              {(vendor.live_locations?.length ?? 0) > 1 && (
+                <div className="mb-4">
+                  <p className="text-[15px] font-semibold mb-2" style={{ color: 'var(--text)' }}>
+                    Trading in {vendor.live_locations!.length} places right now:
+                  </p>
+                  <ul className="space-y-2">
+                    {vendor.live_locations!.map((spot) => (
+                      <li key={spot.id ?? `${spot.lat},${spot.lng}`} className="text-[14px]" style={{ color: 'var(--text)' }}>
+                        <MapPin size={14} className="inline mr-1 -mt-0.5" style={{ color: 'var(--success)' }} />
+                        <a
+                          href={`https://www.google.com/maps/dir/?api=1&destination=${spot.lat},${spot.lng}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="underline"
+                        >
+                          {[spot.event_name, spot.suburb].filter(Boolean).join(', ') || 'On the map'}
+                        </a>
+                        {spot.notes && <span style={{ color: 'var(--muted)' }}> - {spot.notes}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {(vendor.live_locations?.length ?? 0) <= 1 && vendor.location?.source === 'live' && (vendor.location.event_name || vendor.location.suburb) && (
                 <p className="text-[15px] font-semibold mb-2" style={{ color: 'var(--text)' }}>
                   <MapPin size={15} className="inline mr-1 -mt-0.5" />
                   {[vendor.location.event_name, vendor.location.suburb].filter(Boolean).join(', ')}
                 </p>
               )}
-              {vendor.location?.notes && (
+              {(vendor.live_locations?.length ?? 0) <= 1 && vendor.location?.notes && (
                 <p className="text-[14px] mb-4" style={{ color: 'var(--muted)' }}>
                   <MapPin size={14} className="inline mr-1" />
                   {vendor.location.notes}

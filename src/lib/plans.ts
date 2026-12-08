@@ -55,6 +55,8 @@ export const PLAN_FEATURES = {
   analytics: ['pro', 'premium'],
   featuredPin: ['premium'],
   vendorOfWeek: ['premium'],
+  /** Several "I'm here" pins at once, for more than one van or event */
+  multiPin: ['premium'],
 } as const satisfies Record<string, readonly PlanId[]>;
 
 export type PlanFeature = keyof typeof PLAN_FEATURES;

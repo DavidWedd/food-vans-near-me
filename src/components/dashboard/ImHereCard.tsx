@@ -5,6 +5,7 @@ import { MapPin } from 'lucide-react';
 import { goLive, stopLive, type ActionResult } from '@/app/vendor/actions';
 import { geocodeSpot, reverseSuburb } from '@/lib/geo';
 import { isInLiveArea } from '@/lib/regions';
+import { MAX_LIVE_PINS } from '@/lib/live';
 import { Card, Notice, PrimaryButton, SecondaryButton, inputClass, inputStyle } from './ui';
 
 function timeLeft(expiresAt: string) {
@@ -16,13 +17,20 @@ function timeLeft(expiresAt: string) {
   return m ? `${h}h ${m}m` : `${h} hours`;
 }
 
+type Pin = { id: string; suburb: string; event_name?: string | null; expires_at: string; notes?: string | null };
+
 export function ImHereCard({
-  live,
+  pins,
+  multi,
   approved,
 }: {
-  live: { suburb: string; expires_at: string; notes?: string | null } | null;
+  /** Pins on the map right now, newest first */
+  pins: Pin[];
+  /** Premium: can have several pins at once */
+  multi: boolean;
   approved: boolean;
 }) {
+  const live = pins[0] ?? null;
   const [hours, setHours] = useState(4);
   const [note, setNote] = useState('');
   const [eventName, setEventName] = useState('');
@@ -48,7 +56,7 @@ export function ImHereCard({
     }
     const suburb = await reverseSuburb(spot.lat, spot.lng);
     setLocating(false);
-    start(async () => setResult(await goLive({ lat: spot.lat, lng: spot.lng, hours, suburb, note, eventName })));
+    start(async () => setResult(await goLive({ lat: spot.lat, lng: spot.lng, hours, suburb, note, eventName, addAnother: multi })));
   };
 
   const go = () => (mode === 'gps' ? imHere() : byAddress());
@@ -70,7 +78,7 @@ export function ImHereCard({
         }
         const suburb = await reverseSuburb(lat, lng);
         setLocating(false);
-        start(async () => setResult(await goLive({ lat, lng, hours, suburb, note, eventName })));
+        start(async () => setResult(await goLive({ lat, lng, hours, suburb, note, eventName, addAnother: multi })));
       },
       (err) => {
         setLocating(false);
@@ -86,33 +94,7 @@ export function ImHereCard({
     );
   };
 
-  return (
-    <Card
-      title="I'm here"
-      intro="When you start trading, tap the button. We use your phone's location (or an address you type) to put your van on the map, and it comes off by itself when your time's up."
-    >
-      {!approved && (
-        <p className="text-[14px] mb-4" style={{ color: 'var(--muted)' }}>
-          You can try this now, but your pin only shows to the public once we&apos;ve approved your listing.
-        </p>
-      )}
-      {live && remaining ? (
-        <div>
-          <p className="text-[16px] mb-4" style={{ color: 'var(--text)' }}>
-            <MapPin size={18} className="inline -mt-1 mr-1" style={{ color: 'var(--success)' }} />
-            <strong>You&apos;re on the map</strong>
-            {live.suburb ? ` in ${live.suburb}` : ''} for another {remaining}.
-          </p>
-          <div className="flex flex-wrap gap-3">
-            <PrimaryButton type="button" busy={pending || locating} onClick={imHere}>
-              Update my spot (use my location)
-            </PrimaryButton>
-            <SecondaryButton disabled={pending} onClick={() => start(async () => setResult(await stopLive()))}>
-              I&apos;ve finished for the day
-            </SecondaryButton>
-          </div>
-        </div>
-      ) : (
+  const form = (
         <div>
           <div className="flex flex-wrap gap-2 mb-4" role="radiogroup" aria-label="How to find your spot">
             {([
@@ -174,7 +156,7 @@ export function ImHereCard({
             </label>
             <label className="block">
               <span className="block text-[14px] font-semibold mb-1" style={{ color: 'var(--text)' }}>
-                Event or market (optional)
+                {multi ? 'Event, market or van name' : 'Event or market (optional)'}
               </span>
               <input
                 value={eventName}
@@ -200,9 +182,101 @@ export function ImHereCard({
             </label>
           </div>
           <PrimaryButton type="button" busy={pending || locating} onClick={go} colour="var(--success)">
-            {locating ? 'Finding you…' : "I'm here - put me on the map"}
+            {locating ? 'Finding you…' : multi && pins.length > 0 ? 'Add this spot to the map' : "I'm here - put me on the map"}
           </PrimaryButton>
         </div>
+  );
+
+  return (
+    <Card
+      title="I'm here"
+      intro="When you start trading, tap the button. We use your phone's location (or an address you type) to put your van on the map, and it comes off by itself when your time's up."
+    >
+      {!approved && (
+        <p className="text-[14px] mb-4" style={{ color: 'var(--muted)' }}>
+          You can try this now, but your pin only shows to the public once we&apos;ve approved your listing.
+        </p>
+      )}
+      {multi ? (
+        <div>
+          {pins.length > 0 && (
+            <div className="mb-6">
+              <p className="text-[16px] mb-3" style={{ color: 'var(--text)' }}>
+                <MapPin size={18} className="inline -mt-1 mr-1" style={{ color: 'var(--success)' }} />
+                <strong>
+                  You&apos;re on the map in {pins.length} {pins.length === 1 ? 'spot' : 'spots'}
+                </strong>
+              </p>
+              <ul className="space-y-2 mb-4">
+                {pins.map((pin) => (
+                  <li
+                    key={pin.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3"
+                    style={{ borderColor: 'var(--border)' }}
+                  >
+                    <span className="text-[15px]" style={{ color: 'var(--text)' }}>
+                      <strong>{pin.event_name || pin.suburb || 'Your spot'}</strong>
+                      {pin.event_name && pin.suburb ? `, ${pin.suburb}` : ''}
+                      {timeLeft(pin.expires_at) ? (
+                        <span style={{ color: 'var(--muted)' }}> - {timeLeft(pin.expires_at)} left</span>
+                      ) : null}
+                    </span>
+                    <SecondaryButton disabled={pending} onClick={() => start(async () => setResult(await stopLive(pin.id)))}>
+                      Take this spot off
+                    </SecondaryButton>
+                  </li>
+                ))}
+              </ul>
+              {pins.length > 1 && (
+                <SecondaryButton disabled={pending} onClick={() => start(async () => setResult(await stopLive()))}>
+                  I&apos;ve finished for the day (take all spots off)
+                </SecondaryButton>
+              )}
+            </div>
+          )}
+          {pins.length >= MAX_LIVE_PINS ? (
+            <p className="text-[14px]" style={{ color: 'var(--muted)' }}>
+              That&apos;s the most spots you can have at once ({MAX_LIVE_PINS}). Take one off to add another.
+            </p>
+          ) : (
+            <>
+              {pins.length > 0 && (
+                <p className="text-[15px] font-semibold mb-1" style={{ color: 'var(--text)' }}>
+                  Add another spot
+                </p>
+              )}
+              {pins.length > 0 && (
+                <p className="text-[13px] mb-3" style={{ color: 'var(--muted)' }}>
+                  For a second van or another event. Give it a name so customers can tell your spots apart.
+                </p>
+              )}
+              {form}
+            </>
+          )}
+        </div>
+      ) : live && remaining ? (
+        <div>
+          <p className="text-[16px] mb-4" style={{ color: 'var(--text)' }}>
+            <MapPin size={18} className="inline -mt-1 mr-1" style={{ color: 'var(--success)' }} />
+            <strong>You&apos;re on the map</strong>
+            {live.suburb ? ` in ${live.suburb}` : ''} for another {remaining}.
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <PrimaryButton type="button" busy={pending || locating} onClick={imHere}>
+              Update my spot (use my location)
+            </PrimaryButton>
+            <SecondaryButton disabled={pending} onClick={() => start(async () => setResult(await stopLive()))}>
+              I&apos;ve finished for the day
+            </SecondaryButton>
+          </div>
+        </div>
+      ) : (
+        form
+      )}
+      {!multi && (
+        <p className="text-[13px] mt-5" style={{ color: 'var(--muted)' }}>
+          Running more than one van, or at two events at once? Premium shows all your spots on the map at the same time. You can change plan under Billing below.
+        </p>
       )}
       <Notice result={result} />
     </Card>

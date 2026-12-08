@@ -6,6 +6,7 @@ import { Footer } from '@/components/layout/Footer';
 import { createClient, supabaseConfigured } from '@/lib/supabase/server';
 import { FavouriteRow } from '@/components/account/FavouriteRow';
 import { signOutCustomer } from './actions';
+import { activePins } from '@/lib/live';
 import { ChangeEmailCard } from '@/components/account/ChangeEmailCard';
 
 export const metadata: Metadata = { title: 'Your saved vans - Food Vans Near Me', robots: { index: false } };
@@ -75,7 +76,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
             {favs.map((f) => {
               const v = one(f.vendors as unknown as { business_name: string; slug: string; suburb: string; vendor_live_locations: { expires_at: string } | { expires_at: string }[] | null });
               if (!v) return null;
-              const live = one(v.vendor_live_locations);
+              const live = activePins(v.vendor_live_locations)[0] ?? null;
               return (
                 <FavouriteRow
                   key={f.vendor_id}

@@ -1,6 +1,7 @@
 import 'server-only';
 import { createPublicClient } from '@/lib/supabase/public';
 import { hasFeature } from '@/lib/plans';
+import { activePins } from '@/lib/live';
 import type { AustralianState, CuisineType, DietaryTag, PaymentMethod, Vendor } from '@/types';
 
 /** Columns and related rows we read for a vendor. */
@@ -9,9 +10,24 @@ export const VENDOR_SELECT =
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function toVendor(row: any): Vendor {
-  const live = Array.isArray(row.vendor_live_locations)
-    ? row.vendor_live_locations[0]
-    : row.vendor_live_locations;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const pins = activePins<any>(row.vendor_live_locations);
+  // Only Premium shows more than one pin at a time (if a vendor drops down a plan, their newest pin stays)
+  const shownPins = hasFeature(row.subscription_tier, 'multiPin') ? pins : pins.slice(0, 1);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const liveLocations = shownPins.map((live: any) => ({
+    id: live.id ?? undefined,
+    lat: live.lat,
+    lng: live.lng,
+    suburb: live.suburb ?? '',
+    state: 'TAS' as AustralianState,
+    is_live: true,
+    expires_at: live.expires_at,
+    event_name: live.event_name ?? undefined,
+    notes: live.notes ?? undefined,
+    updated_at: live.started_at,
+    source: 'live' as const,
+  }));
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const reviews: any[] = (row.reviews ?? []).slice().sort((a: any, b: any) => b.created_at.localeCompare(a.created_at));
   const avg = reviews.length ? reviews.reduce((t, r) => t + r.rating, 0) / reviews.length : undefined;
@@ -45,19 +61,9 @@ export function toVendor(row: any): Vendor {
     suburb: row.suburb ?? '',
     is_active: row.status === 'approved',
     subscription_tier: row.subscription_tier ?? 'basic',
-    location: live && new Date(live.expires_at) > new Date()
-      ? {
-          lat: live.lat,
-          lng: live.lng,
-          suburb: live.suburb ?? '',
-          state: 'TAS',
-          is_live: new Date(live.expires_at) > new Date(),
-          expires_at: live.expires_at,
-          event_name: live.event_name ?? undefined,
-          notes: live.notes ?? undefined,
-          updated_at: live.started_at,
-          source: 'live' as const,
-        }
+    live_locations: liveLocations,
+    location: liveLocations.length
+      ? liveLocations[0]
       : hasFeature(row.subscription_tier, 'schedule')
         ? scheduledNow(row.vendor_schedule ?? [])
         : undefined,

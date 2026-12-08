@@ -9,6 +9,7 @@ import { isInLiveArea } from '@/lib/regions';
 import { hasFeature } from '@/lib/plans';
 import { syncVendorByEmail } from '@/lib/stripe-sync';
 import { notifyNewListing } from '@/lib/notify';
+import { MAX_LIVE_PINS } from '@/lib/live';
 
 export type ActionResult = { ok: true; message?: string } | { ok: false; error: string };
 
@@ -128,7 +129,11 @@ export async function setPhoto(kind: 'logo' | 'cover', url: string): Promise<Act
   return { ok: true, message: 'Photo updated.' };
 }
 
-/** "I'm here": puts the van on the map at the vendor's current spot for a set number of hours. */
+/**
+ * "I'm here": puts the van on the map at the vendor's current spot for a set number of hours.
+ * Basic and Pro have one pin, so a new spot replaces the old one. Premium can add up to
+ * MAX_LIVE_PINS pins at once (for more than one van, or several events on the same day).
+ */
 export async function goLive(input: {
   lat: number;
   lng: number;
@@ -136,6 +141,8 @@ export async function goLive(input: {
   suburb: string;
   note: string;
   eventName?: string;
+  /** Premium only: add this as an extra pin instead of replacing the current ones */
+  addAnother?: boolean;
 }): Promise<ActionResult> {
   const { supabase, vendor } = await myVendor();
   if (!vendor) return { ok: false, error: 'Save your listing details first.' };
@@ -145,7 +152,24 @@ export async function goLive(input: {
   }
   const hours = Math.min(12, Math.max(1, Math.round(input.hours) || 4));
   const now = new Date();
-  const { error } = await supabase.from('vendor_live_locations').upsert({
+  const multi = hasFeature(vendor.subscription_tier, 'multiPin') && input.addAnother === true;
+
+  // Tidy up: expired pins always go; on a single-pin plan (or "move my spot") every old pin goes
+  const clear = supabase.from('vendor_live_locations').delete().eq('vendor_id', vendor.id);
+  const { error: clearError } = multi ? await clear.lte('expires_at', now.toISOString()) : await clear;
+  if (clearError) return { ok: false, error: 'Sorry, that didn\'t work. Please try again.' };
+
+  if (multi) {
+    const { count } = await supabase
+      .from('vendor_live_locations')
+      .select('vendor_id', { count: 'exact', head: true })
+      .eq('vendor_id', vendor.id);
+    if ((count ?? 0) >= MAX_LIVE_PINS) {
+      return { ok: false, error: `You can have up to ${MAX_LIVE_PINS} spots on the map at once. Take one off first.` };
+    }
+  }
+
+  const { error } = await supabase.from('vendor_live_locations').insert({
     vendor_id: vendor.id,
     lat,
     lng,
@@ -161,16 +185,25 @@ export async function goLive(input: {
   // Let people who saved this van know (once a day). Runs after the response so the vendor isn't kept waiting.
   after(() => notifyFavourites(vendor.id, input.suburb, input.note.trim() || null));
   refreshPublic(vendor.slug);
-  return { ok: true, message: `You're on the map for the next ${hours} hours.` };
+  const where = (input.eventName ?? '').trim() || input.suburb;
+  return {
+    ok: true,
+    message: multi
+      ? `Added${where ? ` ${where}` : ''} to the map for the next ${hours} hours.`
+      : `You're on the map for the next ${hours} hours.`,
+  };
 }
 
-export async function stopLive(): Promise<ActionResult> {
+/** Takes one pin off the map (pinId), or all of them ("finished for the day"). */
+export async function stopLive(pinId?: string): Promise<ActionResult> {
   const { supabase, vendor } = await myVendor();
   if (!vendor) return { ok: false, error: 'No listing found.' };
-  const { error } = await supabase.from('vendor_live_locations').delete().eq('vendor_id', vendor.id);
+  let query = supabase.from('vendor_live_locations').delete().eq('vendor_id', vendor.id);
+  if (pinId) query = query.eq('id', pinId);
+  const { error } = await query;
   if (error) return { ok: false, error: 'Sorry, that didn\'t work. Please try again.' };
   refreshPublic(vendor.slug);
-  return { ok: true, message: 'You\'re off the map. See you next time!' };
+  return { ok: true, message: pinId ? 'That spot is off the map.' : 'You\'re off the map. See you next time!' };
 }
 
 export interface MenuInput {

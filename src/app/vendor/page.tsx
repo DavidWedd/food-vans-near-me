@@ -15,6 +15,7 @@ import { BillingCard, EnquiriesCard, LockedCard, StatsCard, type EnquiryRow } fr
 import { signOut } from './actions';
 import { claimListingFor } from '@/lib/claim';
 import { syncLoginEmail } from '@/lib/login-email';
+import { activePins } from '@/lib/live';
 import { ChangeEmailCard } from '@/components/account/ChangeEmailCard';
 
 export const metadata: Metadata = {
@@ -69,8 +70,9 @@ export default async function VendorDashboardPage({
     cover_photo_url: v?.cover_photo_url ?? '',
   };
 
-  const liveRow = v ? (Array.isArray(v.vendor_live_locations) ? v.vendor_live_locations[0] : v.vendor_live_locations) : null;
-  const live = liveRow && new Date(liveRow.expires_at) > new Date() ? liveRow : null;
+  // Pins on the map right now (Premium can have several)
+  const pins = v ? activePins<{ id: string; suburb: string; event_name: string | null; notes: string | null; expires_at: string; started_at: string; lat: number; lng: number }>(v.vendor_live_locations) : [];
+  const liveRow = pins[0] ?? null;
   const tier: unknown = v?.subscription_tier;
   const plan = isPlanId(tier) ? PLANS[tier] : null;
   const can = (f: Parameters<typeof hasFeature>[1]) => hasFeature(v?.subscription_tier, f);
@@ -87,6 +89,7 @@ export default async function VendorDashboardPage({
       .from('vendor_live_locations')
       .select('lat, lng')
       .eq('vendor_id', v.id)
+      .limit(1)
       .maybeSingle();
     if (lastSession) spots.push({ lat: lastSession.lat, lng: lastSession.lng });
   }
@@ -140,7 +143,7 @@ export default async function VendorDashboardPage({
 
         {v && <StatusBanner status={v.status} slug={v.slug} />}
 
-        {v && <ImHereCard live={live} approved={v.status === 'approved'} />}
+        {v && <ImHereCard pins={pins} multi={can('multiPin')} approved={v.status === 'approved'} />}
 
         <ListingForm values={values} isNew={!v} userId={user.id} />
 

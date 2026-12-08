@@ -9,6 +9,7 @@ import { foundingSpotsByRegion } from '@/lib/stripe';
 import { FOUNDING, FOUNDING_REGIONS } from '@/lib/plans';
 import { VendorAdminRow, type AdminVendor } from './VendorAdminRow';
 import { ReviewModeration, type AdminReview } from './ReviewModeration';
+import { activePins } from '@/lib/live';
 import { AddVendorForm } from './AddVendorForm';
 
 export const metadata: Metadata = {
@@ -42,7 +43,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   const shown = vendors.filter((v) => show === 'all' || v.status === show);
   const rows: AdminVendor[] = await Promise.all(
     shown.map(async (v) => {
-      const live = Array.isArray(v.vendor_live_locations) ? v.vendor_live_locations[0] : v.vendor_live_locations;
+      const live = activePins(v.vendor_live_locations)[0] ?? null;
       const priv = Array.isArray(v.vendor_private) ? v.vendor_private[0] : v.vendor_private;
       return {
         id: v.id,
@@ -87,8 +88,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
     };
   });
   const liveNow = vendors.filter((v) => {
-    const l = Array.isArray(v.vendor_live_locations) ? v.vendor_live_locations[0] : v.vendor_live_locations;
-    return l && new Date(l.expires_at) > new Date();
+    return activePins(v.vendor_live_locations).length > 0;
   }).length;
 
   const tabs: { key: string; label: string }[] = [

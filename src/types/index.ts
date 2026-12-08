@@ -8,6 +8,8 @@ export type PaymentMethod = 'eftpos' | 'cash' | 'apple-pay' | 'google-pay';
 export type AustralianState = 'NSW' | 'VIC' | 'QLD' | 'WA' | 'SA' | 'TAS' | 'ACT' | 'NT';
 
 export interface VendorLocation {
+  /** Set for live pins, so a vendor with several can tell them apart */
+  id?: string;
   lat: number;
   lng: number;
   suburb: string;
@@ -90,6 +92,8 @@ export interface Vendor {
   avg_rating?: number;
   review_count?: number;
   location?: VendorLocation;
+  /** Every live pin right now (Premium vendors can have several). location is the newest of these. */
+  live_locations?: VendorLocation[];
   schedule?: ScheduleEntry[];
   menu_items?: MenuItem[];
   reviews?: Review[];
