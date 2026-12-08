@@ -45,7 +45,7 @@ const FAQS = [
   },
   {
     q: 'What is the founding vendor offer?',
-    a: 'We have 15 founding spots for Tasmanian food vans, coffee carts and mobile food businesses, shared across the state: 6 in the South, 4 in the North, 3 in the North West and 2 on the East Coast. Founding vendors get any plan free for 12 months. No credit card needed. We\'ll remind you well before the free year ends, and you only pay if you add a card and choose to continue.',
+    a: 'We have 15 founding spots for Tasmanian food vans, coffee carts and mobile food businesses, shared across the state: 6 in the South, 4 in the North, 3 in the North West and 2 on the East Coast. Founding vendors get any plan free for 12 months. No credit card needed. We\'ll email you before the free year ends, and you only pay if you add a card and choose to continue.',
   },
   {
     q: 'Can I cancel anytime?',
