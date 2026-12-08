@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useCallback } from 'react';
 import type { Map as LeafletMap } from 'leaflet';
-import type { Market, Vendor } from '@/types';
+import type { Market, Vendor, VendorLocation } from '@/types';
 import { cuisineEmoji, isVendorLive } from '@/lib/utils';
 import { getTileConfig, HOBART_CENTRE, type SearchCentre } from '@/lib/geo';
 import { liveBounds } from '@/lib/regions';
@@ -45,9 +45,9 @@ function createPinHtml(vendor: Vendor, live: boolean): string {
   " aria-label="${esc(vendor.business_name)}${featured ? ' (featured)' : ''}">${emoji}${star}</div>`;
 }
 
-function createPopupHtml(vendor: Vendor, live: boolean): string {
+function createPopupHtml(vendor: Vendor, live: boolean, spot: VendorLocation | undefined): string {
   const statusBg = live ? '#437A22' : '#9CA3AF';
-  const statusLabel = live ? (vendor.location?.source === 'schedule' ? 'Usually here now' : 'Open Now') : 'Closed';
+  const statusLabel = live ? (spot?.source === 'schedule' ? 'Usually here now' : 'Open Now') : 'Closed';
   const distance = vendor.distance_km != null
     ? `<span style="color:var(--muted,#7A776F);font-size:12px;">${vendor.distance_km.toFixed(1)}km away</span>`
     : '';
@@ -57,8 +57,8 @@ function createPopupHtml(vendor: Vendor, live: boolean): string {
     ${esc(vendor.business_name)}
   </p>
   <p style="font-size:12px;color:var(--muted,#7A776F);margin:0 0 8px;">
-    ${live && vendor.location?.source === 'live' && vendor.location.event_name
-      ? `${esc(vendor.location.event_name)}, ${esc(vendor.location.suburb || vendor.suburb)}`
+    ${live && spot?.source === 'live' && spot.event_name
+      ? `${esc(spot.event_name)}, ${esc(spot.suburb || vendor.suburb)}`
       : `${esc(vendor.suburb)}, ${esc(vendor.state)}`}
   </p>
   <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
@@ -122,10 +122,13 @@ export default function VendorMap({
       showCoverageOnHover: false,
     });
 
+    // One marker per spot: Premium vans can be live in several places at once
     vendors.forEach((vendor) => {
-      const live = isVendorLive(vendor.location);
-      const lat = vendor.location?.lat ?? 0;
-      const lng = vendor.location?.lng ?? 0;
+      const spots: (VendorLocation | undefined)[] = vendor.live_locations?.length ? vendor.live_locations : [vendor.location];
+      spots.forEach((spot) => {
+      const live = isVendorLive(spot);
+      const lat = spot?.lat ?? 0;
+      const lng = spot?.lng ?? 0;
       if (!lat && !lng) return;
 
       const featured = vendor.subscription_tier === 'premium';
@@ -140,7 +143,7 @@ export default function VendorMap({
 
       // Featured pins sit on top of other pins
       const marker = L.marker([lat, lng], { icon, zIndexOffset: featured ? 1000 : 0 });
-      marker.bindPopup(createPopupHtml(vendor, live), {
+      marker.bindPopup(createPopupHtml(vendor, live, spot), {
         closeButton: true,
         maxWidth: 260,
       });
@@ -165,6 +168,7 @@ export default function VendorMap({
       });
 
       clusterGroup.addLayer(marker);
+      });
     });
 
     map.addLayer(clusterGroup);
