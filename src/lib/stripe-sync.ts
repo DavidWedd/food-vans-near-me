@@ -1,8 +1,8 @@
 import 'server-only';
 import type Stripe from 'stripe';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { getStripe } from '@/lib/stripe';
-import { isPlanId, type PlanId } from '@/lib/plans';
+import { getOrCreatePrice, getStripe } from '@/lib/stripe';
+import { PLANS, isPlanId, type PlanId } from '@/lib/plans';
 
 /** Statuses where the vendor keeps their plan's features. */
 const ACTIVE = new Set(['trialing', 'active', 'past_due']);
@@ -107,15 +107,13 @@ export async function findCustomerId(vendorId: string, email: string | null | un
  */
 export async function ensurePortalConfiguration(stripe: Stripe): Promise<string> {
   const existing = await stripe.billingPortal.configurations.list({ active: true, limit: 20 });
-  const ours = existing.data.find((c) => c.metadata?.fvnm === 'v1');
+  const ours = existing.data.find((c) => c.metadata?.fvnm === 'v2');
   if (ours) return ours.id;
 
-  const prices = await stripe.prices.list({
-    lookup_keys: ['fvnm_basic_monthly', 'fvnm_pro_monthly', 'fvnm_premium_monthly'],
-    active: true,
-    limit: 3,
-  });
-  const products = prices.data.map((p) => ({
+  // Make sure all three plans exist in Stripe first. Prices are otherwise only created the first time
+  // someone signs up to that plan, and a billing page built before then could never offer an upgrade.
+  const prices = await Promise.all(Object.values(PLANS).map((plan) => getOrCreatePrice(stripe, plan)));
+  const products = prices.map((p) => ({
     product: typeof p.product === 'string' ? p.product : p.product.id,
     prices: [p.id],
   }));
@@ -146,7 +144,7 @@ export async function ensurePortalConfiguration(stripe: Stripe): Promise<string>
           }
         : { enabled: false },
     },
-    metadata: { fvnm: 'v1' },
+    metadata: { fvnm: 'v2' },
   });
   return config.id;
 }

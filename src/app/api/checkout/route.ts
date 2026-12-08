@@ -54,8 +54,13 @@ export async function POST(request: NextRequest) {
       subscription_data.trial_settings = { end_behavior: { missing_payment_method: 'cancel' } };
     }
 
+    const metadata = subscription_data.metadata as Record<string, string>;
     const session = await stripe.checkout.sessions.create({
       mode: 'subscription',
+      // Copied onto the checkout too, so an open founding checkout holds its region's spot
+      metadata,
+      // Founding checkouts expire after 30 minutes (Stripe's minimum) so an abandoned one frees its spot quickly
+      ...(founding ? { expires_at: Math.floor(Date.now() / 1000) + 31 * 60 } : {}),
       line_items: [{ price: price.id, quantity: 1, ...(gst ? { tax_rates: [gst.id] } : {}) }],
       subscription_data,
       payment_method_collection: trialDays > 0 ? 'if_required' : 'always',

@@ -59,23 +59,23 @@ function FeatureRow({ label, basic, pro, premium }: { label: string; basic: bool
       <td className="py-3 pr-4 text-[14px]" style={{ color: 'var(--text)' }}>{label}</td>
       <td className="text-center py-3">
         {basic ? (
-          <Check size={16} style={{ color: 'var(--success)', margin: 'auto' }} />
+          <Check size={16} aria-label="Included" style={{ color: 'var(--success)', margin: 'auto' }} />
         ) : (
-          <XIcon size={16} style={{ color: 'var(--muted)', margin: 'auto' }} />
+          <XIcon size={16} aria-label="Not included" style={{ color: 'var(--muted)', margin: 'auto' }} />
         )}
       </td>
       <td className="text-center py-3">
         {pro ? (
-          <Check size={16} style={{ color: 'var(--success)', margin: 'auto' }} />
+          <Check size={16} aria-label="Included" style={{ color: 'var(--success)', margin: 'auto' }} />
         ) : (
-          <XIcon size={16} style={{ color: 'var(--muted)', margin: 'auto' }} />
+          <XIcon size={16} aria-label="Not included" style={{ color: 'var(--muted)', margin: 'auto' }} />
         )}
       </td>
       <td className="text-center py-3">
         {premium ? (
-          <Check size={16} style={{ color: 'var(--success)', margin: 'auto' }} />
+          <Check size={16} aria-label="Included" style={{ color: 'var(--success)', margin: 'auto' }} />
         ) : (
-          <XIcon size={16} style={{ color: 'var(--muted)', margin: 'auto' }} />
+          <XIcon size={16} aria-label="Not included" style={{ color: 'var(--muted)', margin: 'auto' }} />
         )}
       </td>
     </tr>

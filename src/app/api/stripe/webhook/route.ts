@@ -3,6 +3,9 @@ import type Stripe from 'stripe';
 import { getStripe } from '@/lib/stripe';
 import { applySubscription } from '@/lib/stripe-sync';
 import { revalidatePath } from 'next/cache';
+import { after } from 'next/server';
+import { notifyNewSignup } from '@/lib/notify';
+import { PLANS, isPlanId } from '@/lib/plans';
 
 export const dynamic = 'force-dynamic';
 
@@ -40,6 +43,16 @@ export async function POST(request: NextRequest) {
         sub = await stripe.subscriptions.retrieve(
           typeof session.subscription === 'string' ? session.subscription : session.subscription.id
         );
+        const planId = sub.metadata?.plan;
+        const signup = {
+          businessName: session.custom_fields?.find((f) => f.key === 'business_name')?.text?.value ?? null,
+          email: session.customer_details?.email ?? null,
+          phone: session.customer_details?.phone ?? null,
+          plan: isPlanId(planId) ? PLANS[planId].name : 'unknown',
+          region: sub.metadata?.region ?? null,
+          founding: sub.metadata?.founding === 'true',
+        };
+        after(() => notifyNewSignup(signup));
       }
     }
     if (sub) {

@@ -2,9 +2,11 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import { after } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { isPlanId } from '@/lib/plans';
 import { syncVendorByEmail } from '@/lib/stripe-sync';
+import { notifyApproved } from '@/lib/notify';
 
 export type AdminResult = { ok: true; message?: string } | { ok: false; error: string };
 
@@ -24,10 +26,36 @@ function refresh(slug?: string) {
   if (slug) revalidatePath(`/van/${slug}`);
 }
 
+type VendorForApproval = {
+  slug: string;
+  business_name: string;
+  status: string;
+  vendor_private: { owner_email: string | null } | { owner_email: string | null }[] | null;
+};
+
+async function loadForApproval(supabase: Awaited<ReturnType<typeof createClient>>, id: string) {
+  const { data } = await supabase
+    .from('vendors')
+    .select('slug, business_name, status, vendor_private(owner_email)')
+    .eq('id', id)
+    .single();
+  const v = data as VendorForApproval | null;
+  const priv = v ? (Array.isArray(v.vendor_private) ? v.vendor_private[0] : v.vendor_private) : null;
+  return { v, ownerEmail: priv?.owner_email ?? null };
+}
+
+/** Emails the owner the first time their listing goes live. */
+function tellOwnerIfNewlyLive(v: VendorForApproval | null, ownerEmail: string | null) {
+  if (!v || v.status === 'approved' || !ownerEmail) return;
+  after(() => notifyApproved({ to: ownerEmail, businessName: v.business_name, slug: v.slug }));
+}
+
 export async function setStatus(id: string, status: 'approved' | 'hidden' | 'pending'): Promise<AdminResult> {
   const supabase = await requireAdmin();
+  const { v, ownerEmail } = await loadForApproval(supabase, id);
   const { data, error } = await supabase.from('vendors').update({ status }).eq('id', id).select('slug').single();
   if (error) return { ok: false, error: 'That didn\'t save.' };
+  if (status === 'approved') tellOwnerIfNewlyLive(v, ownerEmail);
   refresh(data.slug);
   return { ok: true, message: status === 'approved' ? 'Approved - they\'re on the map.' : status === 'hidden' ? 'Hidden from the public.' : 'Moved back to waiting.' };
 }
@@ -35,17 +63,17 @@ export async function setStatus(id: string, status: 'approved' | 'hidden' | 'pen
 /** Approves a vendor and copies their plan from Stripe in one go. */
 export async function approveWithStripe(id: string): Promise<AdminResult> {
   const supabase = await requireAdmin();
-  const { data: v } = await supabase.from('vendors').select('slug, vendor_private(owner_email)').eq('id', id).single();
-  const priv = v ? (Array.isArray(v.vendor_private) ? v.vendor_private[0] : v.vendor_private) : null;
+  const { v, ownerEmail } = await loadForApproval(supabase, id);
   const { error } = await supabase.from('vendors').update({ status: 'approved' }).eq('id', id);
   if (error) return { ok: false, error: 'That didn\'t save.' };
-  await syncVendorByEmail(priv?.owner_email);
-  const { data: after } = await supabase.from('vendors').select('subscription_tier, founding, plan_status').eq('id', id).single();
+  tellOwnerIfNewlyLive(v, ownerEmail);
+  await syncVendorByEmail(ownerEmail);
+  const { data: after_ } = await supabase.from('vendors').select('subscription_tier, founding, plan_status').eq('id', id).single();
   refresh(v?.slug);
   return {
     ok: true,
-    message: after?.plan_status
-      ? `Approved on the ${after.subscription_tier} plan${after.founding ? ' (founding)' : ''}.`
+    message: after_?.plan_status
+      ? `Approved on the ${after_.subscription_tier} plan${after_.founding ? ' (founding)' : ''}.`
       : 'Approved. No Stripe sign-up found for their email, so they\'re on Basic - set the plan by hand if needed.',
   };
 }
