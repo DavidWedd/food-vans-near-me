@@ -5,6 +5,9 @@ import { FOUNDING_METADATA, foundingSpotsByRegion, getOrCreatePrice, getStripe }
 
 export const dynamic = 'force-dynamic';
 
+/** Remembers this browser's founding checkouts, so going back and picking another plan doesn't use up extra spots. */
+const CHECKOUT_COOKIE = 'fvnm_founding_checkouts';
+
 /**
  * The Join page posts a plan here. We create a Stripe Checkout session and send the
  * vendor straight to it. While founding spots remain in their region, any plan is free for
@@ -31,6 +34,23 @@ export async function POST(request: NextRequest) {
     // 10% GST, already included in the price. Shows GST on invoices without needing Stripe Tax.
     const gst = (await stripe.taxRates.list({ active: true, inclusive: true, limit: 100 })).data.find(
       (r) => r.display_name === 'GST' && r.percentage === 10
+    );
+
+    // If this browser already has founding checkouts open (they went back to change plan), close them first.
+    // Otherwise each open checkout holds a spot, and the vendor can end up blocking themselves.
+    const previous = (request.cookies.get(CHECKOUT_COOKIE)?.value ?? '')
+      .split(',')
+      .filter((id) => /^cs_(live|test)_[A-Za-z0-9]+$/.test(id))
+      .slice(-5);
+    await Promise.all(
+      previous.map(async (id) => {
+        try {
+          const old = await stripe.checkout.sessions.retrieve(id);
+          if (old.status === 'open') await stripe.checkout.sessions.expire(id);
+        } catch {
+          // Already gone or not ours: nothing to do
+        }
+      })
     );
 
     const spots = await foundingSpotsByRegion();
@@ -93,7 +113,17 @@ export async function POST(request: NextRequest) {
     });
 
     if (!session.url) return back('unavailable');
-    return NextResponse.redirect(session.url, 303);
+    const response = NextResponse.redirect(session.url, 303);
+    if (founding) {
+      response.cookies.set(CHECKOUT_COOKIE, [...previous, session.id].slice(-5).join(','), {
+        httpOnly: true,
+        secure: true,
+        sameSite: 'lax',
+        path: '/api/checkout',
+        maxAge: 60 * 60,
+      });
+    }
+    return response;
   } catch (err) {
     console.error('Stripe checkout failed', err);
     return back('unavailable');
