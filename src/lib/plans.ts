@@ -36,7 +36,7 @@ export function isRegionId(value: unknown): value is RegionId {
 export const FOUNDING = {
   /** How many founding spots there are in total (the regions added together). */
   spots: FOUNDING_REGIONS.reduce((sum, r) => sum + r.spots, 0),
-  /** Founding vendors get any plan free for this many days. */
+  /** Founding vendors get Premium free for this many days. */
   freeDays: 365,
 } as const;
 

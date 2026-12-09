@@ -46,7 +46,7 @@ const FAQS = [
   },
   {
     q: 'What is the founding vendor offer?',
-    a: 'We have 15 founding spots for Tasmanian food vans, coffee carts and mobile food businesses, shared across the state: 6 in the South, 4 in the North, 3 in the North West and 2 on the East Coast. Founding vendors get any plan free for 12 months. No credit card needed. We\'ll email you before the free year ends, and you only pay if you add a card and choose to continue.',
+    a: 'We have 15 founding spots for Tasmanian food vans, coffee carts and mobile food businesses, shared across the state: 6 in the South, 4 in the North, 3 in the North West and 2 on the East Coast. Founding vendors get Premium, our top plan, free for 12 months. No credit card needed. We\'ll email you before the free year ends, and you only pay if you add a card and choose to continue.',
   },
   {
     q: 'I run more than one van. Do I need more than one listing?',
@@ -103,9 +103,14 @@ export default async function JoinPage({
   const regionFull = Boolean(region && spotsByRegion && spotsByRegion[region.id] === 0);
   // The free year shows on the plans unless the vendor's own region has run out.
   const foundingOpen = offerOpen && !regionFull;
+  // Founding vendors always get Premium, whichever plan button they press
   const trialLabel = (days: number, cents: number) =>
-    foundingOpen ? `Free for 12 months, then ${formatPrice(cents)}/mo` : days > 0 ? `Free ${days}-day trial, then ${formatPrice(cents)}/mo` : `${formatPrice(cents)}/mo`;
-  const ctaLabel = (days: number) => (foundingOpen ? 'Claim free year' : days > 0 ? 'Start free trial' : 'Get started');
+    foundingOpen
+      ? `Founding vendors get Premium free for 12 months, then ${formatPrice(PLANS.premium.priceCents)}/mo`
+      : days > 0
+        ? `Free ${days}-day trial, then ${formatPrice(cents)}/mo`
+        : `${formatPrice(cents)}/mo`;
+  const ctaLabel = (days: number) => (foundingOpen ? 'Claim free Premium year' : days > 0 ? 'Start free trial' : 'Get started');
 
   return (
     <>
@@ -143,7 +148,7 @@ export default async function JoinPage({
               className="max-w-3xl mx-auto mb-6 rounded-xl border p-4 text-center text-[15px]"
               style={{ borderColor: 'var(--primary)', backgroundColor: 'var(--surface)', color: 'var(--text)' }}
             >
-              Please choose where you mostly trade first, then pick your plan.
+              Please choose where you mostly trade first.
             </div>
           )}
           {checkout && checkout !== 'pick-region' && (
@@ -166,10 +171,10 @@ export default async function JoinPage({
               Founding vendor offer
             </p>
             <p className="text-[20px] font-extrabold mb-2" style={{ fontFamily: 'var(--font-display)', color: 'var(--text)' }}>
-              {FOUNDING.spots} founding vendors across Tasmania get any plan free for 12 months
+              {FOUNDING.spots} founding vendors across Tasmania get Premium free for 12 months
             </p>
             <p className="text-[15px] mb-4" style={{ color: 'var(--muted)' }}>
-              No card, no catch. Choose where you mostly trade, then pick a plan below to claim your spot.
+              Every feature, no card, no catch. Choose where you mostly trade, then tap Claim free Premium year below.
             </p>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-left">
               {FOUNDING_REGIONS.map((r) => {
@@ -200,7 +205,7 @@ export default async function JoinPage({
               <p className="text-[15px] font-bold mt-4" style={{ color: 'var(--text)' }}>
                 {regionFull
                   ? `The ${region.name} founding spots are all taken. You can still join with the free trial below.`
-                  : `${region.name} selected. Now pick your plan below.`}
+                  : `${region.name} selected. Now tap Claim free Premium year below.`}
               </p>
             )}
           </div>
@@ -283,7 +288,7 @@ export default async function JoinPage({
                           className="block text-center rounded-full py-2 text-[14px] font-semibold text-white"
                           style={{ backgroundColor: 'var(--teal)' }}
                         >
-                          {foundingOpen ? 'Claim free year' : 'Get Premium'}
+                          {foundingOpen ? 'Claim free Premium year' : 'Get Premium'}
                         </PlanButton>
                       </div>
                     </th>
@@ -326,7 +331,7 @@ export default async function JoinPage({
                   name: 'Premium',
                   price: trialLabel(PLANS.premium.trialDays, PLANS.premium.priceCents),
                   highlight: false,
-                  cta: foundingOpen ? 'Claim free year' : 'Get Premium',
+                  cta: foundingOpen ? 'Claim free Premium year' : 'Get Premium',
                   ctaStyle: { backgroundColor: 'var(--teal)', color: 'white' } as React.CSSProperties,
                   ctaClass: '',
                 },
@@ -481,7 +486,7 @@ export default async function JoinPage({
           </h2>
           <p className="text-[16px] mb-8" style={{ color: 'var(--muted)' }}>
             {foundingOpen
-              ? `${FOUNDING.spots} founding vendors across Tasmania get any plan free for 12 months. Sign up in a couple of minutes and we'll help set up your listing.`
+              ? `${FOUNDING.spots} founding vendors across Tasmania get Premium free for 12 months. Sign up in a couple of minutes and we'll help set up your listing.`
               : 'Sign up in a couple of minutes and we\'ll help set up your listing.'}
           </p>
           <a
