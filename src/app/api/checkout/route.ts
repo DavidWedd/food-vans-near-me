@@ -10,8 +10,8 @@ const CHECKOUT_COOKIE = 'fvnm_founding_checkouts';
 
 /**
  * The Join page posts a plan here. We create a Stripe Checkout session and send the
- * vendor straight to it. While founding spots remain in their region, any plan is free for
- * 12 months.
+ * vendor straight to it. While founding spots remain in their region, the vendor gets Premium
+ * free for 12 months, whichever plan they clicked.
  * No card is asked for unless something is due today.
  */
 export async function POST(request: NextRequest) {
@@ -21,7 +21,7 @@ export async function POST(request: NextRequest) {
   const form = await request.formData().catch(() => null);
   const planId = form?.get('plan');
   if (!isPlanId(planId)) return back('invalid-plan');
-  const plan = PLANS[planId];
+  const chosenPlan = PLANS[planId];
 
   const regionId = form?.get('region');
 
@@ -29,8 +29,6 @@ export async function POST(request: NextRequest) {
   if (!stripe) return back('unavailable');
 
   try {
-    const price = await getOrCreatePrice(stripe, plan);
-
     // 10% GST, already included in the price. Shows GST on invoices without needing Stripe Tax.
     const gst = (await stripe.taxRates.list({ active: true, inclusive: true, limit: 100 })).data.find(
       (r) => r.display_name === 'GST' && r.percentage === 10
@@ -59,6 +57,9 @@ export async function POST(request: NextRequest) {
     if (anyLeft && !isRegionId(regionId)) return back('pick-region');
     const region = isRegionId(regionId) ? FOUNDING_REGIONS.find((r) => r.id === regionId) : undefined;
     const founding = Boolean(spots && region && spots[region.id] > 0);
+    // Founding vendors always get Premium, so they have every feature from day one
+    const plan = founding ? PLANS.premium : chosenPlan;
+    const price = await getOrCreatePrice(stripe, plan);
     const trialDays = founding ? FOUNDING.freeDays : plan.trialDays;
 
     const subscription_data: Stripe.Checkout.SessionCreateParams.SubscriptionData = {
