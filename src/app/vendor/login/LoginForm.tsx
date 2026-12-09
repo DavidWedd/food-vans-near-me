@@ -68,18 +68,19 @@ export function LoginForm({
       <div className="space-y-5">
         <p className="text-[16px]" style={{ color: 'var(--text)' }}>
           We&apos;ve emailed a login link to <strong>{email}</strong>. Tap the link in the email, or type the
-          6-digit code from it here.
+          code from it here.
         </p>
         <form onSubmit={useCode} className="space-y-3">
           <label className="block text-[14px] font-semibold" htmlFor="code" style={{ color: 'var(--text)' }}>
-            6-digit code
+            Code from the email
           </label>
           <input
             id="code"
             inputMode="numeric"
             autoComplete="one-time-code"
-            pattern="[0-9]{6}"
-            maxLength={6}
+            // Supabase can send 6 to 10 digit codes depending on the project setting, so accept any of them
+            pattern="[0-9]{6,10}"
+            maxLength={10}
             value={code}
             onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
             className={inputClass}
@@ -88,7 +89,7 @@ export function LoginForm({
           />
           <button
             type="submit"
-            disabled={busy || code.length !== 6}
+            disabled={busy || code.length < 6}
             className="w-full rounded-full py-3 text-[15px] font-semibold text-white disabled:opacity-60"
             style={{ backgroundColor: 'var(--primary)' }}
           >
