@@ -63,3 +63,28 @@ export async function notifyNewSignup(opts: {
     ...(opts.email ? { replyTo: opts.email } : {}),
   });
 }
+
+/**
+ * Someone signed up again with an email that already has a plan. The new sign-up was cancelled
+ * automatically; this tells the vendor how to log in, and tells us it happened.
+ */
+export async function notifyDuplicateSignup(opts: { email: string; originalId: string; duplicateId: string }) {
+  const login = `${SITE}/vendor/login`;
+  await sendEmail({
+    to: opts.email,
+    subject: "You're already signed up with Food Vans Near Me",
+    text: `Hi,\n\nThanks for signing up again - but you're already signed up with this email, so we've kept your original plan and cancelled the new one. Nothing has changed for you and nothing has been charged.\n\nTo get into your listing, go to ${login}, enter ${opts.email} and tap the link in the email we send (or type the code from it).\n\nIf you get stuck, just reply to this email.\n\nDave\nFood Vans Near Me`,
+    html: `<p>Hi,</p>
+<p>Thanks for signing up again - but you're already signed up with this email, so we've kept your original plan and cancelled the new one. Nothing has changed for you and nothing has been charged.</p>
+<p>To get into your listing, <a href="${login}">log in here</a> with <strong>${escapeHtml(opts.email)}</strong> and tap the link in the email we send (or type the code from it).</p>
+<p>If you get stuck, just reply to this email.</p>
+<p>Dave<br>Food Vans Near Me</p>`,
+    replyTo: BUSINESS.email,
+  });
+  await sendEmail({
+    to: BUSINESS.email,
+    subject: `Duplicate sign-up cancelled: ${opts.email}`,
+    text: `${opts.email} signed up again while already having a plan. The new subscription (${opts.duplicateId}) was cancelled automatically and its founding spot freed. Their original plan (${opts.originalId}) is unchanged.\n\nThey may be having trouble logging in - worth a quick check.`,
+    html: `<p>${escapeHtml(opts.email)} signed up again while already having a plan. The new subscription (${opts.duplicateId}) was cancelled automatically and its founding spot freed. Their original plan (${opts.originalId}) is unchanged.</p><p>They may be having trouble logging in - worth a quick check.</p>`,
+  });
+}
