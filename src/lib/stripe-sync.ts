@@ -35,7 +35,11 @@ async function customerEmail(stripe: Stripe, customer: string | Stripe.Customer 
 }
 
 /** Applies a subscription to the matching vendor (by Stripe customer, else by login email). */
-export async function applySubscription(sub: Stripe.Subscription): Promise<'updated' | 'no-vendor' | 'not-configured'> {
+export async function applySubscription(
+  sub: Stripe.Subscription
+): Promise<'updated' | 'no-vendor' | 'not-configured' | 'duplicate'> {
+  // A cancelled duplicate sign-up never changes the vendor's real plan
+  if (sub.metadata?.duplicate_of) return 'duplicate';
   const stripe = getStripe();
   const db = createAdminClient();
   if (!stripe || !db) return 'not-configured';
@@ -71,6 +75,45 @@ export async function applySubscription(sub: Stripe.Subscription): Promise<'upda
   return 'updated';
 }
 
+/**
+ * Another live subscription for the same email (an earlier sign-up), if there is one.
+ * Cancelled ones and ones already marked as duplicates don't count.
+ */
+async function otherLiveSubscription(stripe: Stripe, email: string, exceptId: string) {
+  const customers = await stripe.customers.list({ email, limit: 10 });
+  const others: Stripe.Subscription[] = [];
+  for (const customer of customers.data) {
+    const subs = await stripe.subscriptions.list({ customer: customer.id, status: 'all', limit: 10 });
+    others.push(...subs.data.filter((s) => s.id !== exceptId && ACTIVE.has(s.status) && !s.metadata?.duplicate_of));
+  }
+  // The oldest one is the real sign-up
+  return others.sort((a, b) => a.created - b.created)[0] ?? null;
+}
+
+/**
+ * Stops someone signing up twice with the same email (for example because they couldn't log in),
+ * which would otherwise use up a second founding spot. If this email already has a live plan and
+ * nothing has been paid on the new one, the new one is marked as a duplicate (freeing its founding
+ * spot) and cancelled, and the vendor stays on their original plan.
+ * Returns the original subscription if this was a duplicate, otherwise null.
+ */
+export async function cancelIfDuplicate(sub: Stripe.Subscription, email: string | null | undefined) {
+  const stripe = getStripe();
+  if (!stripe || !email || sub.status !== 'trialing') return null;
+  const original = await otherLiveSubscription(stripe, email.trim().toLowerCase(), sub.id);
+  if (!original) return null;
+  await stripe.subscriptions.update(sub.id, {
+    metadata: { ...(sub.metadata?.founding === 'true' ? { founding: 'duplicate' } : {}), duplicate_of: original.id },
+    description: `Duplicate sign-up - cancelled automatically (original ${original.id})`,
+  });
+  await stripe.subscriptions.cancel(sub.id, {
+    cancellation_details: { comment: `Duplicate of ${original.id} (same email)` },
+  });
+  // Make sure the listing is linked to the original plan, not the duplicate
+  await applySubscription(original);
+  return original;
+}
+
 /** Finds a vendor's newest subscription by their login email and applies it. Used when a listing is created. */
 export async function syncVendorByEmail(email: string | null | undefined) {
   const stripe = getStripe();
@@ -78,9 +121,10 @@ export async function syncVendorByEmail(email: string | null | undefined) {
   try {
     const customers = await stripe.customers.list({ email, limit: 5 });
     for (const customer of customers.data) {
-      const subs = await stripe.subscriptions.list({ customer: customer.id, status: 'all', limit: 1 });
-      if (subs.data[0]) {
-        await applySubscription(subs.data[0]);
+      const subs = await stripe.subscriptions.list({ customer: customer.id, status: 'all', limit: 10 });
+      const sub = subs.data.find((s) => !s.metadata?.duplicate_of);
+      if (sub) {
+        await applySubscription(sub);
         return;
       }
     }

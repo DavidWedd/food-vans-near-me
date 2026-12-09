@@ -1,10 +1,10 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import type Stripe from 'stripe';
 import { getStripe } from '@/lib/stripe';
-import { applySubscription } from '@/lib/stripe-sync';
+import { applySubscription, cancelIfDuplicate } from '@/lib/stripe-sync';
 import { revalidatePath } from 'next/cache';
 import { after } from 'next/server';
-import { notifyNewSignup } from '@/lib/notify';
+import { notifyDuplicateSignup, notifyNewSignup } from '@/lib/notify';
 import { PLANS, isPlanId } from '@/lib/plans';
 
 export const dynamic = 'force-dynamic';
@@ -43,6 +43,20 @@ export async function POST(request: NextRequest) {
         sub = await stripe.subscriptions.retrieve(
           typeof session.subscription === 'string' ? session.subscription : session.subscription.id
         );
+        const email = session.customer_details?.email ?? null;
+        // Same email signed up before? Cancel this one so it doesn't take a second founding spot.
+        const original = await cancelIfDuplicate(sub, email).catch((err) => {
+          // Never let the duplicate check stop a real sign-up from going through
+          console.error('Duplicate sign-up check failed', err);
+          return null;
+        });
+        if (original) {
+          after(() => notifyDuplicateSignup({ email: email as string, originalId: original.id, duplicateId: sub!.id }));
+          revalidatePath('/');
+          revalidatePath('/join');
+          revalidatePath('/admin');
+          return NextResponse.json({ received: true, result: 'duplicate-cancelled' });
+        }
         const planId = sub.metadata?.plan;
         const signup = {
           businessName: session.custom_fields?.find((f) => f.key === 'business_name')?.text?.value ?? null,
