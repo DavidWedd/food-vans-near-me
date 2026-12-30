@@ -2,6 +2,7 @@ import { type ClassValue, clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 import type { CuisineType, DietaryTag, FilterState, ScheduleEntry, Vendor, VendorLocation } from '@/types';
 import { distanceKm } from '@/lib/geo';
+import { localParts, timeZoneFor } from '@/lib/time';
 
 export function cn(...inputs: ClassValue[]): string {
   return twMerge(clsx(inputs));
@@ -63,35 +64,25 @@ export function isVendorLive(location?: VendorLocation): boolean {
 
 export function getNextSchedule(schedule?: ScheduleEntry[]): string | null {
   if (!schedule || schedule.length === 0) return null;
-
-  const now = new Date();
-  const todayDow = now.getDay();
-  const currentMinutes = now.getHours() * 60 + now.getMinutes();
   const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
-  let nearest: { daysAway: number; entry: ScheduleEntry } | null = null;
+  let nearest: { wait: number; daysAway: number; entry: ScheduleEntry } | null = null;
 
   for (const entry of schedule) {
     const [h, m] = entry.start_time.split(':').map(Number);
-    const entryMinutes = h * 60 + m;
-
-    let daysAway = entry.day_of_week - todayDow;
-    if (daysAway < 0) daysAway += 7;
-    if (daysAway === 0 && currentMinutes >= entryMinutes) daysAway = 7;
-
-    if (!nearest || daysAway < nearest.daysAway) {
-      nearest = { daysAway, entry };
-    }
+    const start = h * 60 + m;
+    // "Today" and "tomorrow" are judged by the local time where the van trades
+    const { day, minutes } = localParts(timeZoneFor(entry.state, entry.lng));
+    let daysAway = (entry.day_of_week - day + 7) % 7;
+    if (daysAway === 0 && minutes >= start) daysAway = 7;
+    const wait = daysAway * 1440 + start - minutes;
+    if (!nearest || wait < nearest.wait) nearest = { wait, daysAway, entry };
   }
-
   if (!nearest) return null;
 
   const { daysAway, entry } = nearest;
-  const dayLabel =
-    daysAway === 0 ? 'Today' : daysAway === 1 ? 'Tomorrow' : dayNames[entry.day_of_week];
-  const [h] = entry.start_time.split(':').map(Number);
-  const timeLabel = `${h > 12 ? h - 12 : h === 0 ? 12 : h}${h >= 12 ? 'pm' : 'am'}`;
-
+  const dayLabel = daysAway === 0 ? 'Today' : daysAway === 1 ? 'Tomorrow' : dayNames[entry.day_of_week];
+  const [h, m] = entry.start_time.split(':').map(Number);
+  const timeLabel = `${h % 12 === 0 ? 12 : h % 12}${m ? `:${String(m).padStart(2, '0')}` : ''}${h >= 12 ? 'pm' : 'am'}`;
   return `${dayLabel} ${timeLabel} · ${entry.location_name}`;
 }
 

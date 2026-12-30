@@ -2,6 +2,7 @@ import 'server-only';
 import { createPublicClient } from '@/lib/supabase/public';
 import { hasFeature } from '@/lib/plans';
 import { activePins } from '@/lib/live';
+import { localParts, timeZoneFor } from '@/lib/time';
 import type { AustralianState, CuisineType, DietaryTag, PaymentMethod, Vendor } from '@/types';
 
 /** Columns and related rows we read for a vendor. */
@@ -20,7 +21,7 @@ export function toVendor(row: any): Vendor {
     lat: live.lat,
     lng: live.lng,
     suburb: live.suburb ?? '',
-    state: 'TAS' as AustralianState,
+    state: (live.state ?? 'TAS') as AustralianState,
     is_live: true,
     expires_at: live.expires_at,
     event_name: live.event_name ?? undefined,
@@ -76,7 +77,7 @@ export function toVendor(row: any): Vendor {
         end_time: String(s.end_time).slice(0, 5),
         location_name: s.location_name,
         suburb: s.suburb ?? '',
-        state: 'TAS' as AustralianState,
+        state: (s.state ?? 'TAS') as AustralianState,
         lat: s.lat ?? undefined,
         lng: s.lng ?? undefined,
       }))
@@ -134,20 +135,6 @@ export async function getVendorOfWeekId(): Promise<string | null> {
   return typeof id === 'string' ? id : null;
 }
 
-/** Current day of week (0 = Sunday) and minutes past midnight in Hobart. */
-function hobartNow(now = new Date()) {
-  const parts = new Intl.DateTimeFormat('en-AU', {
-    timeZone: 'Australia/Hobart',
-    weekday: 'short',
-    hour: 'numeric',
-    minute: 'numeric',
-    hour12: false,
-  }).formatToParts(now);
-  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
-  const day = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(get('weekday'));
-  return { day, minutes: (Number(get('hour')) % 24) * 60 + Number(get('minute')) };
-}
-
 const toMinutes = (t: string) => {
   const [h, m] = String(t).split(':').map(Number);
   return h * 60 + (m || 0);
@@ -159,9 +146,10 @@ const toMinutes = (t: string) => {
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function scheduledNow(schedule: any[], now = new Date()): Vendor['location'] {
-  const { day, minutes } = hobartNow(now);
   for (const s of schedule) {
     if (s.lat == null || s.lng == null) continue;
+    // Trading times are in the local time of the spot itself
+    const { day, minutes } = localParts(timeZoneFor(s.state, s.lng), now);
     const start = toMinutes(s.start_time);
     const end = toMinutes(s.end_time);
     let left: number | null = null;
@@ -177,7 +165,7 @@ export function scheduledNow(schedule: any[], now = new Date()): Vendor['locatio
         lat: s.lat,
         lng: s.lng,
         suburb: s.suburb ?? '',
-        state: 'TAS',
+        state: (s.state ?? 'TAS') as AustralianState,
         is_live: true,
         expires_at: new Date(now.getTime() + left * 60_000).toISOString(),
         event_name: s.location_name,

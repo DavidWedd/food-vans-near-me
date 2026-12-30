@@ -3,8 +3,8 @@
 import { useState, useTransition } from 'react';
 import { MapPin } from 'lucide-react';
 import { goLive, stopLive, type ActionResult } from '@/app/vendor/actions';
-import { geocodeSpot, reverseSuburb } from '@/lib/geo';
-import { isInLiveArea } from '@/lib/regions';
+import { geocodeSpot, reversePlace } from '@/lib/geo';
+import { isInLiveArea, LIVE_AREA_NAME } from '@/lib/regions';
 import { MAX_LIVE_PINS } from '@/lib/live';
 import { Card, Notice, PrimaryButton, SecondaryButton, inputClass, inputStyle } from './ui';
 
@@ -51,12 +51,12 @@ export function ImHereCard({
     const spot = await geocodeSpot(address.trim(), '');
     if (!spot) {
       setLocating(false);
-      setResult({ ok: false, error: 'We couldn\'t find that address in Tasmania. Try adding the suburb.' });
+      setResult({ ok: false, error: `We couldn't find that address in ${LIVE_AREA_NAME}. Try adding the suburb.` });
       return;
     }
-    const suburb = await reverseSuburb(spot.lat, spot.lng);
+    const place = await reversePlace(spot.lat, spot.lng);
     setLocating(false);
-    start(async () => setResult(await goLive({ lat: spot.lat, lng: spot.lng, hours, suburb, note, eventName, addAnother: multi })));
+    start(async () => setResult(await goLive({ lat: spot.lat, lng: spot.lng, hours, suburb: place.suburb, state: place.state ?? spot.state, note, eventName, addAnother: multi })));
   };
 
   const go = () => (mode === 'gps' ? imHere() : byAddress());
@@ -71,14 +71,13 @@ export function ImHereCard({
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
         const { latitude: lat, longitude: lng } = pos.coords;
-        if (!isInLiveArea(lat, lng)) {
-          setLocating(false);
-          setResult({ ok: false, error: 'Your location looks like it\'s outside Tasmania, so we can\'t pin you yet.' });
+        const place = await reversePlace(lat, lng);
+        setLocating(false);
+        if (!isInLiveArea(lat, lng, place.state)) {
+          setResult({ ok: false, error: `Your location looks like it's outside ${LIVE_AREA_NAME}, so we can't pin you yet.` });
           return;
         }
-        const suburb = await reverseSuburb(lat, lng);
-        setLocating(false);
-        start(async () => setResult(await goLive({ lat, lng, hours, suburb, note, eventName, addAnother: multi })));
+        start(async () => setResult(await goLive({ lat, lng, hours, suburb: place.suburb, state: place.state, note, eventName, addAnother: multi })));
       },
       (err) => {
         setLocating(false);

@@ -1,6 +1,7 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { distanceKm } from '@/lib/geo';
+import { localParts } from '@/lib/time';
 
 export interface VendorStats {
   days: number;
@@ -18,22 +19,6 @@ export interface VendorStats {
   hasSpots: boolean;
 }
 
-const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
-function hobartParts(iso: string) {
-  const parts = new Intl.DateTimeFormat('en-AU', {
-    timeZone: 'Australia/Hobart',
-    weekday: 'short',
-    hour: 'numeric',
-    hour12: false,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(new Date(iso));
-  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? '';
-  return { weekday: get('weekday'), hour: Number(get('hour')) % 24, day: `${get('year')}-${get('month')}-${get('day')}` };
-}
-
 function hourLabel(h: number) {
   const suffix = h >= 12 ? 'pm' : 'am';
   const h12 = h % 12 === 0 ? 12 : h % 12;
@@ -44,7 +29,8 @@ function hourLabel(h: number) {
 export async function getVendorStats(
   supabase: SupabaseClient,
   vendorId: string,
-  spots: { lat: number; lng: number }[]
+  spots: { lat: number; lng: number }[],
+  timeZone: string
 ): Promise<VendorStats> {
   const days = 30;
   const since = new Date(Date.now() - days * 86400_000).toISOString();
@@ -58,7 +44,7 @@ export async function getVendorStats(
   ]);
 
   const count = (k: string) => (events.data ?? []).filter((e) => e.kind === k).length;
-  const tradingDays = new Set((sessions.data ?? []).map((s) => hobartParts(s.started_at).day)).size;
+  const tradingDays = new Set((sessions.data ?? []).map((s) => localParts(timeZone, new Date(s.started_at)).date)).size;
 
   // Searches within 10km of any of the vendor's usual spots
   const near = (searches.data ?? []).filter((s) =>
@@ -67,7 +53,7 @@ export async function getVendorStats(
   const slots = new Map<string, number>();
   const places = new Map<string, number>();
   for (const s of near) {
-    const { weekday, hour } = hobartParts(s.created_at);
+    const { weekday, hour } = localParts(timeZone, new Date(s.created_at));
     const key = `${weekday} ${hourLabel(hour)}`;
     slots.set(key, (slots.get(key) ?? 0) + 1);
     if (s.label) places.set(s.label, (places.get(s.label) ?? 0) + 1);
@@ -89,5 +75,3 @@ export async function getVendorStats(
     hasSpots: spots.length > 0,
   };
 }
-
-export { DAYS };
