@@ -39,9 +39,9 @@ function ThemeToggle() {
 /* ── Main header ──────────────────────────────────── */
 interface HeaderProps {
   searchQuery?: string;
-  radius?: 2 | 5 | 10 | 20;
+  radius?: 2 | 5 | 10 | 20 | 50;
   onSearchChange?: (q: string) => void;
-  onRadiusChange?: (r: 2 | 5 | 10 | 20) => void;
+  onRadiusChange?: (r: 2 | 5 | 10 | 20 | 50) => void;
   onLocateMe?: () => void;
   showSearch?: boolean;
 }
@@ -133,12 +133,12 @@ export function Header({
                 </button>
                 <select
                   value={radius}
-                  onChange={(e) => onRadiusChange?.(Number(e.target.value) as 2 | 5 | 10 | 20)}
+                  onChange={(e) => onRadiusChange?.(Number(e.target.value) as 2 | 5 | 10 | 20 | 50)}
                   className="px-2 py-2 text-[13px] bg-transparent border-l cursor-pointer outline-none"
                   style={{ borderColor: 'var(--border)', color: 'var(--muted)' }}
                   aria-label="Search radius"
                 >
-                  {([2, 5, 10, 20] as const).map((r) => (
+                  {([2, 5, 10, 20, 50] as const).map((r) => (
                     <option key={r} value={r}>
                       {r}km
                     </option>

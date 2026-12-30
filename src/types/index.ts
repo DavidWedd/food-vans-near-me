@@ -92,6 +92,8 @@ export interface Vendor {
   avg_rating?: number;
   review_count?: number;
   location?: VendorLocation;
+  /** Centre of their home suburb or town, for the "Based here" pin when they aren't trading. */
+  home?: { lat: number; lng: number };
   /** Every live pin right now (Premium vendors can have several). location is the newest of these. */
   live_locations?: VendorLocation[];
   schedule?: ScheduleEntry[];
@@ -106,7 +108,7 @@ export interface FilterState {
   dietaryTags: DietaryTag[];
   state: AustralianState | 'ALL';
   searchQuery: string;
-  radius: 2 | 5 | 10 | 20;
+  radius: 2 | 5 | 10 | 20 | 50;
   /** Where to measure distance from: the user's location or a searched suburb/postcode. */
   centre?: { lat: number; lng: number; label: string } | null;
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState, useTransition } from 'react';
+import { geocodePlace } from '@/lib/geo';
 import { addVendor, type AdminResult } from './actions';
 import { Notice, inputClass, inputStyle } from '@/components/dashboard/ui';
 
@@ -29,6 +30,13 @@ export function AddVendorForm() {
         ref={formRef}
         action={(fd) =>
           start(async () => {
+            const suburb = String(fd.get('suburb') ?? '').trim();
+            const home = suburb ? await geocodePlace(suburb, { keep: true }) : null;
+            if (home) {
+              fd.set('home_lat', String(home.lat));
+              fd.set('home_lng', String(home.lng));
+              if (home.state) fd.set('state', home.state);
+            }
             const r = await addVendor(fd);
             setResult(r);
             if (r.ok) formRef.current?.reset();

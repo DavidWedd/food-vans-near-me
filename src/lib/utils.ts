@@ -98,19 +98,21 @@ export function matchesText(v: Vendor, query: string): boolean {
   );
 }
 
-/** Where a van can be found: every live pin, or else its current/usual spot. */
+/** Where a van can be found: every live pin, or its current spot, or else its home base and regular spots. */
 export function vendorPoints(v: Vendor): { lat: number; lng: number }[] {
   if (v.live_locations?.length) return v.live_locations;
   if (v.location?.lat != null && v.location?.lng != null) return [v.location];
-  const s = v.schedule?.find((e) => e.lat != null && e.lng != null);
-  return s ? [{ lat: s.lat as number, lng: s.lng as number }] : [];
+  const usual = (v.schedule ?? [])
+    .filter((e) => e.lat != null && e.lng != null)
+    .map((e) => ({ lat: e.lat as number, lng: e.lng as number }));
+  return v.home ? [v.home, ...usual] : usual;
 }
 
 export function filterVendors(vendors: Vendor[], filters: FilterState): Vendor[] {
   const { centre } = filters;
 
   // With a centre (near me / suburb / postcode): work out distances,
-  // keep vans inside the radius, nearest first. Text search is not applied,
+  // keep vans inside the radius, trading-now vans first, then nearest. Text search is not applied,
   // because the search box text is the place name.
   if (centre) {
     return vendors
@@ -121,7 +123,8 @@ export function filterVendors(vendors: Vendor[], filters: FilterState): Vendor[]
       })
       .filter((v) => v.distance_km !== undefined && v.distance_km <= filters.radius)
       .filter((v) => passesFilters(v, { ...filters, searchQuery: '' }))
-      .sort((a, b) => (a.distance_km ?? 0) - (b.distance_km ?? 0));
+      // Trading now first, then the vans that are just based nearby
+      .sort((a, b) => Number(isVendorLive(b.location)) - Number(isVendorLive(a.location)) || (a.distance_km ?? 0) - (b.distance_km ?? 0));
   }
 
   // Featured (Premium) vans first, then trading-now vans, then the rest

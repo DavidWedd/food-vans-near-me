@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { saveListing, setPhoto, type ActionResult } from '@/app/vendor/actions';
+import { geocodePlace } from '@/lib/geo';
 import { createBrowserSupabase } from '@/lib/supabase/browser';
 import {
   Card,
@@ -43,7 +44,19 @@ export function ListingForm({ values, isNew, userId }: { values: ListingValues; 
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
     start(async () => {
-      const r = await saveListing(fd);
+      // Find the centre of their suburb or town for the "Based here" pin
+      const suburb = String(fd.get('suburb') ?? '').trim();
+      const home = suburb ? await geocodePlace(suburb, { keep: true }) : null;
+      if (home) {
+        fd.set('home_lat', String(home.lat));
+        fd.set('home_lng', String(home.lng));
+        if (home.state) fd.set('state', home.state);
+      }
+      const saved = await saveListing(fd);
+      const r: ActionResult =
+        saved.ok && suburb && !home
+          ? { ok: true, message: `${saved.message ?? 'Saved.'} We couldn't find "${suburb}" on the map. Try just the suburb or town name.` }
+          : saved;
       setResult(r);
       if (r.ok) router.refresh();
     });
@@ -71,7 +84,7 @@ export function ListingForm({ values, isNew, userId }: { values: ListingValues; 
         <Field label="About your van" hint="What you sell, what you're known for. Up to 1,500 characters.">
           <textarea name="description" defaultValue={values.description} maxLength={1500} rows={4} className={inputClass} style={inputStyle} />
         </Field>
-        <Field label="Home base (suburb or town)" hint="Where you're usually based, e.g. Moonah or Launceston.">
+        <Field label="Home base (suburb or town)" hint="The suburb or town only, e.g. Moonah or Launceston. When you're not trading, a small grey pin shows customers roughly where you're based - the middle of the suburb, never your address.">
           <input name="suburb" defaultValue={values.suburb} maxLength={60} className={inputClass} style={inputStyle} />
         </Field>
         <div className="mb-4">
