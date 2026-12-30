@@ -5,7 +5,8 @@
  * otherwise falls back to the free OpenStreetMap tiles so the map never goes blank.
  */
 
-import { liveBounds } from '@/lib/regions';
+import { isInLiveArea, isStateCode, liveBounds } from '@/lib/regions';
+import type { AustralianState } from '@/types';
 
 const MAPBOX_TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
 
@@ -59,52 +60,34 @@ export interface SearchCentre {
   lat: number;
   lng: number;
   label: string;
+  /** State or territory, when the map lookup knows it. */
+  state?: AustralianState;
+}
+
+const GEOCODE = 'https://api.mapbox.com/search/geocode/v6';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function toPlace(f: any, fallback: string): SearchCentre | null {
+  if (!f?.geometry?.coordinates) return null;
+  const [lng, lat] = f.geometry.coordinates as [number, number];
+  const code = f.properties?.context?.region?.region_code;
+  return {
+    lat,
+    lng,
+    label: f.properties?.name_preferred || f.properties?.name || fallback,
+    state: isStateCode(code) ? code : undefined,
+  };
 }
 
 /**
- * Looks up an Australian suburb, town or postcode with Mapbox geocoding.
- * Returns null if there's no token, no match, or the request fails.
+ * One Mapbox lookup inside the live area. `keep` is for places we save (a home base, a weekly spot):
+ * Mapbox only lets saved results come from its "permanent" lookup. If that isn't available on the
+ * account, it falls back to the ordinary lookup so vendors aren't stuck.
  */
-export async function geocodePlace(query: string, signal?: AbortSignal): Promise<SearchCentre | null> {
-  if (!MAPBOX_TOKEN) return null;
-  const q = query.trim();
-  if (q.length < 3) return null;
-
-  // Only search inside the live area (Tasmania for now), so "Kingston"
-  // finds Kingston TAS rather than Kingston ACT.
-  const [[south, west], [north, east]] = liveBounds();
-  const params = new URLSearchParams({
-    q,
-    country: 'au',
-    bbox: `${west},${south},${east},${north}`,
-    types: 'postcode,place,locality,neighborhood',
-    limit: '1',
-    proximity: `${HOBART_CENTRE.lng},${HOBART_CENTRE.lat}`,
-    access_token: MAPBOX_TOKEN,
-  });
-
-  try {
-    const res = await fetch(`https://api.mapbox.com/search/geocode/v6/forward?${params}`, { signal });
-    if (!res.ok) return null;
-    const data = await res.json();
-    const f = data?.features?.[0];
-    if (!f?.geometry?.coordinates) return null;
-    const [lng, lat] = f.geometry.coordinates as [number, number];
-    const label: string = f.properties?.name_preferred || f.properties?.name || q;
-    return { lat, lng, label };
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Finds a trading spot from an address or place plus suburb (e.g. "Salamanca Place, Hobart").
- * Falls back to the suburb alone. Returns null if nothing in the live area matches.
- */
-export async function geocodeSpot(spot: string, suburb: string): Promise<SearchCentre | null> {
+async function lookup(q: string, types: string, opts: { keep?: boolean; signal?: AbortSignal } = {}): Promise<SearchCentre | null> {
   if (!MAPBOX_TOKEN) return null;
   const [[south, west], [north, east]] = liveBounds();
-  const tryQuery = async (q: string, types: string) => {
+  const run = async (permanent: boolean) => {
     const params = new URLSearchParams({
       q,
       country: 'au',
@@ -112,43 +95,61 @@ export async function geocodeSpot(spot: string, suburb: string): Promise<SearchC
       types,
       limit: '1',
       proximity: `${HOBART_CENTRE.lng},${HOBART_CENTRE.lat}`,
-      access_token: MAPBOX_TOKEN,
+      access_token: MAPBOX_TOKEN as string,
     });
-    try {
-      const res = await fetch(`https://api.mapbox.com/search/geocode/v6/forward?${params}`);
-      if (!res.ok) return null;
-      const f = (await res.json())?.features?.[0];
-      if (!f?.geometry?.coordinates) return null;
-      const [lng, lat] = f.geometry.coordinates as [number, number];
-      return { lat, lng, label: f.properties?.name_preferred || f.properties?.name || q };
-    } catch {
-      return null;
-    }
+    if (permanent) params.set('permanent', 'true');
+    return fetch(`${GEOCODE}/forward?${params}`, { signal: opts.signal });
   };
+  try {
+    let res = await run(Boolean(opts.keep));
+    if (!res.ok && opts.keep) res = await run(false);
+    if (!res.ok) return null;
+    const place = toPlace((await res.json())?.features?.[0], q);
+    return place && isInLiveArea(place.lat, place.lng, place.state) ? place : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Looks up an Australian suburb, town or postcode with Mapbox geocoding.
+ * Only searches the live area (Tasmania for now), so "Kingston" finds Kingston TAS rather than Kingston ACT.
+ * Returns null if there's no token, no match, or the request fails.
+ */
+export async function geocodePlace(query: string, signal?: AbortSignal): Promise<SearchCentre | null> {
+  const q = query.trim();
+  if (q.length < 3) return null;
+  return lookup(q, 'postcode,place,locality,neighborhood', { signal });
+}
+
+/**
+ * Finds a trading spot from an address or place plus suburb (e.g. "Salamanca Place, Hobart").
+ * Falls back to the suburb alone. Returns null if nothing in the live area matches.
+ */
+export async function geocodeSpot(spot: string, suburb: string): Promise<SearchCentre | null> {
   const full = [spot, suburb].filter(Boolean).join(', ');
   return (
-    (full && (await tryQuery(full, 'address,street,neighborhood,locality,place,postcode'))) ||
-    (suburb && (await tryQuery(suburb, 'neighborhood,locality,place,postcode'))) ||
+    (full && (await lookup(full, 'address,street,neighborhood,locality,place,postcode', { keep: true }))) ||
+    (suburb && (await lookup(suburb, 'neighborhood,locality,place,postcode', { keep: true }))) ||
     null
   );
 }
 
-/** Suburb or town name for a point, for the "I'm here" pin. Empty string if unknown. */
-export async function reverseSuburb(lat: number, lng: number): Promise<string> {
-  if (!MAPBOX_TOKEN) return '';
+/** Suburb or town and state for a point, for the "I'm here" pin. Empty suburb if unknown. */
+export async function reversePlace(lat: number, lng: number): Promise<{ suburb: string; state?: AustralianState }> {
+  if (!MAPBOX_TOKEN) return { suburb: '' };
   const params = new URLSearchParams({
     longitude: String(lng),
     latitude: String(lat),
     types: 'neighborhood,locality,place',
-    limit: '1',
     access_token: MAPBOX_TOKEN,
   });
   try {
-    const res = await fetch(`https://api.mapbox.com/search/geocode/v6/reverse?${params}`);
-    if (!res.ok) return '';
-    const f = (await res.json())?.features?.[0];
-    return f?.properties?.name_preferred || f?.properties?.name || '';
+    const res = await fetch(`${GEOCODE}/reverse?${params}`);
+    if (!res.ok) return { suburb: '' };
+    const place = toPlace((await res.json())?.features?.[0], '');
+    return { suburb: place?.label ?? '', state: place?.state };
   } catch {
-    return '';
+    return { suburb: '' };
   }
 }

@@ -5,7 +5,7 @@ import { after } from 'next/server';
 import { notifyFavourites } from '@/lib/alerts';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
-import { isInLiveArea } from '@/lib/regions';
+import { guessState, isInLiveArea, isStateCode, LIVE_AREA_NAME, LIVE_REGIONS } from '@/lib/regions';
 import { hasFeature } from '@/lib/plans';
 import { syncVendorByEmail } from '@/lib/stripe-sync';
 import { notifyNewListing } from '@/lib/notify';
@@ -139,6 +139,7 @@ export async function goLive(input: {
   lng: number;
   hours: number;
   suburb: string;
+  state?: string;
   note: string;
   eventName?: string;
   /** Premium only: add this as an extra pin instead of replacing the current ones */
@@ -147,8 +148,8 @@ export async function goLive(input: {
   const { supabase, vendor } = await myVendor();
   if (!vendor) return { ok: false, error: 'Save your listing details first.' };
   const { lat, lng } = input;
-  if (!Number.isFinite(lat) || !Number.isFinite(lng) || !isInLiveArea(lat, lng)) {
-    return { ok: false, error: 'Your location looks like it\'s outside Tasmania. Check location is turned on and try again.' };
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || !isInLiveArea(lat, lng, input.state)) {
+    return { ok: false, error: `Your location looks like it's outside ${LIVE_AREA_NAME}. Check location is turned on and try again.` };
   }
   const hours = Math.min(12, Math.max(1, Math.round(input.hours) || 4));
   const now = new Date();
@@ -174,6 +175,7 @@ export async function goLive(input: {
     lat,
     lng,
     suburb: input.suburb.slice(0, 60),
+    state: isStateCode(input.state) ? input.state : guessState(lat, lng),
     event_name: (input.eventName ?? '').trim().slice(0, 80) || null,
     notes: input.note.trim().slice(0, 200) || null,
     started_at: now.toISOString(),
@@ -250,6 +252,7 @@ export interface ScheduleInput {
   suburb: string;
   lat: number | null;
   lng: number | null;
+  state?: string | null;
 }
 
 export async function saveSchedule(entries: ScheduleInput[]): Promise<ActionResult> {
@@ -269,8 +272,9 @@ export async function saveSchedule(entries: ScheduleInput[]): Promise<ActionResu
       end_time: e.end_time,
       location_name: e.location_name.trim().slice(0, 80),
       suburb: e.suburb.trim().slice(0, 60),
-      lat: e.lat != null && e.lng != null && isInLiveArea(e.lat, e.lng) ? e.lat : null,
-      lng: e.lat != null && e.lng != null && isInLiveArea(e.lat, e.lng) ? e.lng : null,
+      ...(e.lat != null && e.lng != null && isInLiveArea(e.lat, e.lng, e.state)
+        ? { lat: e.lat, lng: e.lng, state: isStateCode(e.state) ? e.state : guessState(e.lat, e.lng) }
+        : { lat: null, lng: null, state: LIVE_REGIONS[0].code }),
     }));
   const del = await supabase.from('vendor_schedule').delete().eq('vendor_id', vendor.id);
   if (del.error) return { ok: false, error: 'Sorry, your times didn\'t save.' };

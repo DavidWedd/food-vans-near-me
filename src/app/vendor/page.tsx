@@ -16,6 +16,7 @@ import { signOut } from './actions';
 import { claimListingFor } from '@/lib/claim';
 import { syncLoginEmail } from '@/lib/login-email';
 import { activePins } from '@/lib/live';
+import { timeZoneFor } from '@/lib/time';
 import { ChangeEmailCard } from '@/components/account/ChangeEmailCard';
 
 export const metadata: Metadata = {
@@ -102,7 +103,7 @@ export default async function VendorDashboardPage({
         .order('created_at', { ascending: false })
         .limit(50)
     : { data: null };
-  const stats = v && can('analytics') ? await getVendorStats(supabase, v.id, spots) : null;
+  const stats = v && can('analytics') ? await getVendorStats(supabase, v.id, spots, timeZoneFor(v.state, spots[0]?.lng)) : null;
   const { data: enquiryRows } =
     v && can('enquiries')
       ? await supabase
@@ -172,6 +173,7 @@ export default async function VendorDashboardPage({
                   suburb: s.suburb ?? '',
                   lat: s.lat,
                   lng: s.lng,
+                  state: s.state,
                 }))}
             />
             ) : (

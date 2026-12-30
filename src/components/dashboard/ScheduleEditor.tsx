@@ -31,7 +31,7 @@ export function ScheduleEditor({ initial }: { initial: ScheduleInput[] }) {
         rows.map(async (r) => {
           if (!r.location_name.trim()) return r;
           const spot = await geocodeSpot(r.location_name, r.suburb);
-          return spot ? { ...r, lat: spot.lat, lng: spot.lng } : { ...r, lat: null, lng: null };
+          return spot ? { ...r, lat: spot.lat, lng: spot.lng, state: spot.state ?? null } : { ...r, lat: null, lng: null, state: null };
         })
       );
       setRows(located);
