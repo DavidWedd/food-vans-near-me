@@ -94,6 +94,7 @@ export async function saveListing(formData: FormData): Promise<ActionResult> {
 
   const region = formData.get('region');
   if (!isRegionId(region)) return { ok: false, error: 'Please choose where you mostly trade.' };
+  if (!clean(formData.get('suburb'), 60)) return { ok: false, error: 'Please enter your home suburb or town.' };
   const abn = clean(formData.get('abn'), 20);
   if (abn && !isValidAbn(abn)) return { ok: false, error: 'That ABN doesn\'t look right. It should have 11 digits. You can leave it blank for now.' };
   // Kept private, to help us check the van is real

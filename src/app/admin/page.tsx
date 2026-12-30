@@ -65,6 +65,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         created_at: v.created_at,
         live_until: live && new Date(live.expires_at) > new Date() ? live.expires_at : null,
         live_suburb: live?.suburb ?? '',
+        has_home: v.home_lat != null && v.home_lng != null,
         has_logo: Boolean(v.logo_url),
         has_cover: Boolean(v.cover_photo_url),
         has_description: Boolean(v.description),

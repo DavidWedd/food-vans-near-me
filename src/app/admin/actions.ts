@@ -32,19 +32,23 @@ type VendorForApproval = {
   business_name: string;
   status: string;
   pro_trial_ends_at: string | null;
+  home_lat: number | null;
   vendor_private: { owner_email: string | null } | { owner_email: string | null }[] | null;
 };
 
 async function loadForApproval(supabase: Awaited<ReturnType<typeof createClient>>, id: string) {
   const { data } = await supabase
     .from('vendors')
-    .select('slug, business_name, status, pro_trial_ends_at, vendor_private(owner_email)')
+    .select('slug, business_name, status, pro_trial_ends_at, home_lat, vendor_private(owner_email)')
     .eq('id', id)
     .single();
   const v = data as VendorForApproval | null;
   const priv = v ? (Array.isArray(v.vendor_private) ? v.vendor_private[0] : v.vendor_private) : null;
   return { v, ownerEmail: priv?.owner_email ?? null };
 }
+
+/** A van needs a home pin before it goes live, or it would vanish from the map whenever it's not trading. */
+const NEEDS_HOME = 'Not approved: this van has no home suburb we can find on the map. Ask the owner to log in and enter their suburb or town.';
 
 /**
  * First time a listing goes live: their free month of Pro starts now (not when they filled in the form),
@@ -68,6 +72,7 @@ async function firstApproval(supabase: Awaited<ReturnType<typeof createClient>>,
 export async function setStatus(id: string, status: 'approved' | 'hidden' | 'pending'): Promise<AdminResult> {
   const supabase = await requireAdmin();
   const { v, ownerEmail } = await loadForApproval(supabase, id);
+  if (status === 'approved' && v && v.home_lat == null) return { ok: false, error: NEEDS_HOME };
   const { data, error } = await supabase.from('vendors').update({ status }).eq('id', id).select('slug').single();
   if (error) return { ok: false, error: 'That didn\'t save.' };
   if (status === 'approved') await firstApproval(supabase, id, v, ownerEmail);
@@ -79,6 +84,7 @@ export async function setStatus(id: string, status: 'approved' | 'hidden' | 'pen
 export async function approveWithStripe(id: string): Promise<AdminResult> {
   const supabase = await requireAdmin();
   const { v, ownerEmail } = await loadForApproval(supabase, id);
+  if (v && v.home_lat == null) return { ok: false, error: NEEDS_HOME };
   const { error } = await supabase.from('vendors').update({ status: 'approved' }).eq('id', id);
   if (error) return { ok: false, error: 'That didn\'t save.' };
   await syncVendorByEmail(ownerEmail);
@@ -183,7 +189,9 @@ export async function addVendor(formData: FormData): Promise<AdminResult> {
   const lat = Number(formData.get('home_lat') || NaN);
   const lng = Number(formData.get('home_lng') || NaN);
   const state = get('state', 3);
-  const home = isInLiveArea(lat, lng, state) ? { home_lat: lat, home_lng: lng, state: isStateCode(state) ? state : guessState(lat, lng) } : {};
+  const home = isInLiveArea(lat, lng, state) ? { home_lat: lat, home_lng: lng, state: isStateCode(state) ? state : guessState(lat, lng) } : null;
+  const publish = formData.get('publish') === 'on';
+  if (publish && !home) return { ok: false, error: 'We couldn\'t find that suburb on the map, and a van needs one to go live. Check the suburb or town name.' };
   const fields = {
     business_name,
     suburb: get('suburb', 60),
@@ -192,8 +200,8 @@ export async function addVendor(formData: FormData): Promise<AdminResult> {
     instagram_handle: instagram || null,
     website_url: website ? (/^https?:\/\//i.test(website) ? website : `https://${website}`) : null,
     phone: get('phone', 30) || null,
-    status: formData.get('publish') === 'on' ? 'approved' : 'pending',
-    ...home,
+    status: publish ? 'approved' : 'pending',
+    ...(home ?? {}),
   };
 
   const base = slugify(business_name);

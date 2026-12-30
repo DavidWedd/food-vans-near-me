@@ -27,6 +27,7 @@ export interface AdminVendor {
   created_at: string;
   live_until: string | null;
   live_suburb: string;
+  has_home: boolean;
   has_logo: boolean;
   has_cover: boolean;
   has_description: boolean;
@@ -46,6 +47,7 @@ export function VendorAdminRow({ vendor: v }: { vendor: AdminVendor }) {
   const run = (fn: () => Promise<AdminResult>) => start(async () => setResult(await fn()));
 
   const missing = [
+    !v.has_home && 'home suburb on the map (needed to approve)',
     !v.has_description && 'description',
     !v.has_logo && 'logo',
     !v.has_cover && 'cover photo',
