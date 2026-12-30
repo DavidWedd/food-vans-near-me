@@ -89,7 +89,7 @@ export function ListingForm({ values, isNew, userId }: { values: ListingValues; 
           <textarea name="description" defaultValue={values.description} maxLength={1500} rows={4} className={inputClass} style={inputStyle} />
         </Field>
         <Field label="Home base (suburb or town)" hint="The suburb or town only, e.g. Moonah or Launceston. When you're not trading, a small grey pin shows customers roughly where you're based - the middle of the suburb, never your address.">
-          <input name="suburb" defaultValue={values.suburb} maxLength={60} className={inputClass} style={inputStyle} />
+          <input name="suburb" defaultValue={values.suburb} required maxLength={60} className={inputClass} style={inputStyle} />
         </Field>
         <div className="mb-4">
           <span className="block text-[14px] font-semibold mb-2" style={{ color: 'var(--text)' }}>What do you sell?</span>
