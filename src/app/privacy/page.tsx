@@ -62,14 +62,14 @@ export default function PrivacyPage() {
       <p>
         <strong>If you create an account to save vans or leave reviews</strong>, we collect your email address,
         the vans you save and whether you want trading alerts, and any reviews you write. Reviews are public and
-        show the name you choose. We email you when a van you saved starts trading (at most once a day per van),
+        show the name you choose. We email you when a van you saved starts trading, if that van&apos;s plan includes alerts (at most once a day per van),
         and every email has a link to stop them.
       </p>
       <p>
         <strong>If you list a food van or other mobile food business</strong>, we also collect:
       </p>
       <ul>
-        <li>your name, business name, ABN, email address and phone number</li>
+        <li>your name, business name, ABN, food registration details, email address and phone number</li>
         <li>
           your business profile: description, menu, photos, payment methods, dietary information, social
           media links and trading schedule
@@ -101,8 +101,8 @@ export default function PrivacyPage() {
       <h2>What is public</h2>
       <p>
         Vendor profiles are public. That includes business name, photos, menu, schedule, payment methods,
-        social links and current trading location while a vendor is marked as trading. A vendor&apos;s
-        private contact details and ABN are not shown publicly unless the vendor chooses to show them.
+        social links, the suburb or town they&apos;re based in, and current trading location while a vendor is
+        marked as trading. A vendor&apos;s private contact details, ABN and food registration details are not shown publicly unless the vendor chooses to show them.
       </p>
 
       <h2>Who we share it with</h2>

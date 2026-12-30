@@ -1,6 +1,6 @@
 import 'server-only';
 import { createPublicClient } from '@/lib/supabase/public';
-import { hasFeature } from '@/lib/plans';
+import { effectiveTier, hasFeature } from '@/lib/plans';
 import { activePins } from '@/lib/live';
 import { localParts, timeZoneFor } from '@/lib/time';
 import type { AustralianState, CuisineType, DietaryTag, PaymentMethod, Vendor } from '@/types';
@@ -11,10 +11,11 @@ export const VENDOR_SELECT =
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function toVendor(row: any): Vendor {
+  const tier = effectiveTier(row);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const pins = activePins<any>(row.vendor_live_locations);
   // Only Premium shows more than one pin at a time (if a vendor drops down a plan, their newest pin stays)
-  const shownPins = hasFeature(row.subscription_tier, 'multiPin') ? pins : pins.slice(0, 1);
+  const shownPins = hasFeature(tier, 'multiPin') ? pins : pins.slice(0, 1);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const liveLocations = shownPins.map((live: any) => ({
     id: live.id ?? undefined,
@@ -62,15 +63,15 @@ export function toVendor(row: any): Vendor {
     suburb: row.suburb ?? '',
     home: row.home_lat != null && row.home_lng != null ? { lat: row.home_lat, lng: row.home_lng } : undefined,
     is_active: row.status === 'approved',
-    subscription_tier: row.subscription_tier ?? 'basic',
+    subscription_tier: tier,
     live_locations: liveLocations,
     location: liveLocations.length
       ? liveLocations[0]
-      : hasFeature(row.subscription_tier, 'schedule')
+      : hasFeature(tier, 'schedule')
         ? scheduledNow(row.vendor_schedule ?? [])
         : undefined,
     // Weekly schedule is a Pro and Premium feature
-    schedule: (hasFeature(row.subscription_tier, 'schedule') ? row.vendor_schedule ?? [] : [])
+    schedule: (hasFeature(tier, 'schedule') ? row.vendor_schedule ?? [] : [])
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       .map((s: any) => ({
         day_of_week: s.day_of_week,
@@ -84,7 +85,8 @@ export function toVendor(row: any): Vendor {
       }))
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       .sort((a: any, b: any) => a.day_of_week - b.day_of_week || a.start_time.localeCompare(b.start_time)),
-    menu_items: (row.menu_items ?? [])
+    // The menu is a Pro and Premium feature too
+    menu_items: (hasFeature(tier, 'menu') ? row.menu_items ?? [] : [])
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       .sort((a: any, b: any) => a.sort_order - b.sort_order)
       // eslint-disable-next-line @typescript-eslint/no-explicit-any

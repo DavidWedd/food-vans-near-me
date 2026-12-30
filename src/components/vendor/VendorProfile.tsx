@@ -4,6 +4,7 @@ import Image from 'next/image';
 import { useEffect } from 'react';
 import { trackVendor } from '@/lib/track';
 import { EnquiryForm } from './EnquiryForm';
+import { hasFeature } from '@/lib/plans';
 import { SaveButton } from '@/components/account/SaveButton';
 import { ReviewForm } from '@/components/account/ReviewForm';
 import { ReportListing } from './ReportListing';
@@ -311,7 +312,7 @@ export function VendorProfile({ vendor, similarVendors, enquiriesEnabled = false
         </section>
 
         <div className="mb-8">
-          <SaveButton vendorId={vendor.id} slug={vendor.slug} />
+          <SaveButton vendorId={vendor.id} slug={vendor.slug} alerts={hasFeature(vendor.subscription_tier, 'alerts')} />
         </div>
 
         {/* About */}

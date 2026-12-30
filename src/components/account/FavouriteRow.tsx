@@ -11,6 +11,8 @@ export function FavouriteRow(props: {
   suburb: string;
   live: boolean;
   notify: boolean;
+  /** Whether this van's plan sends trading emails */
+  alerts: boolean;
 }) {
   const [notify, setLocal] = useState(props.notify);
   const [removed, setRemoved] = useState(false);
@@ -27,6 +29,7 @@ export function FavouriteRow(props: {
         </p>
       </div>
       <div className="flex items-center gap-4 text-[14px]" style={{ color: 'var(--text)' }}>
+        {props.alerts && (
         <label className="inline-flex items-center gap-2">
           <input
             type="checkbox"
@@ -40,6 +43,7 @@ export function FavouriteRow(props: {
           />
           Email me when they&apos;re trading
         </label>
+        )}
         <button
           disabled={pending}
           onClick={() => start(async () => { const r = await toggleFavourite(props.vendorId); if (r.ok) setRemoved(true); })}

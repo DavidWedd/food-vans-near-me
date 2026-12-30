@@ -35,7 +35,7 @@ export async function toggleFavourite(vendorId: string): Promise<Result & { save
   const { error } = await supabase.from('favourites').insert({ user_id: user.id, vendor_id: vendorId });
   if (error) return { ok: false, error: 'Sorry, that didn\'t save.' };
   revalidatePath('/account');
-  return { ok: true, saved: true, message: 'Saved. We\'ll email you when they\'re trading.' };
+  return { ok: true, saved: true, message: 'Saved.' };
 }
 
 export async function setNotify(vendorId: string, notify: boolean): Promise<Result> {

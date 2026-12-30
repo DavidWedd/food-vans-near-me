@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { saveListing, setPhoto, type ActionResult } from '@/app/vendor/actions';
+import { FOUNDING_REGIONS } from '@/lib/plans';
 import { geocodePlace } from '@/lib/geo';
 import { createBrowserSupabase } from '@/lib/supabase/browser';
 import {
@@ -33,6 +34,9 @@ export interface ListingValues {
   facebook_url: string;
   logo_url: string;
   cover_photo_url: string;
+  region: string;
+  abn: string;
+  food_registration: string;
 }
 
 export function ListingForm({ values, isNew, userId }: { values: ListingValues; isNew: boolean; userId: string }) {
@@ -124,6 +128,34 @@ export function ListingForm({ values, isNew, userId }: { values: ListingValues; 
             <input name="website_url" defaultValue={values.website_url} maxLength={200} className={inputClass} style={inputStyle} />
           </Field>
         </div>
+        <Field label="Where do you mostly trade?">
+          <select name="region" defaultValue={values.region} required className={inputClass} style={inputStyle}>
+            <option value="" disabled>
+              Choose a region
+            </option>
+            {FOUNDING_REGIONS.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name} - {r.hint}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <fieldset className="rounded-xl border p-4 mb-4" style={{ borderColor: 'var(--border)' }}>
+          <legend className="px-1 text-[14px] font-semibold" style={{ color: 'var(--text)' }}>
+            Just for us (never shown publicly)
+          </legend>
+          <p className="text-[13px] mb-3" style={{ color: 'var(--muted)' }}>
+            Optional, but it helps us check your van and approve it faster.
+          </p>
+          <div className="grid sm:grid-cols-2 gap-x-4">
+            <Field label="ABN">
+              <input name="abn" defaultValue={values.abn} inputMode="numeric" maxLength={20} className={inputClass} style={inputStyle} />
+            </Field>
+            <Field label="Food registration" hint="Council and registration number, e.g. Clarence City Council, 12345">
+              <input name="food_registration" defaultValue={values.food_registration} maxLength={200} className={inputClass} style={inputStyle} />
+            </Field>
+          </div>
+        </fieldset>
         <PrimaryButton busy={pending}>{isNew ? 'Create my listing' : 'Save changes'}</PrimaryButton>
         <Notice result={result} />
       </form>

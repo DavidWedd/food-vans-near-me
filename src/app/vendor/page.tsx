@@ -9,7 +9,8 @@ import { ListingForm, type ListingValues } from '@/components/dashboard/ListingF
 import { MenuEditor } from '@/components/dashboard/MenuEditor';
 import { ReviewsCard, type DashboardReview } from '@/components/dashboard/ReviewsCard';
 import { ScheduleEditor } from '@/components/dashboard/ScheduleEditor';
-import { PLANS, hasFeature, isPlanId, planFor } from '@/lib/plans';
+import { PLANS, effectiveTier, hasFeature, isRegionId, onProTrial, planFor } from '@/lib/plans';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { getVendorStats } from '@/lib/vendor-stats';
 import { BillingCard, EnquiriesCard, LockedCard, StatsCard, type EnquiryRow } from '@/components/dashboard/ProCards';
 import { signOut } from './actions';
@@ -28,9 +29,9 @@ export const dynamic = 'force-dynamic';
 export default async function VendorDashboardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ billing?: string; email?: string }>;
+  searchParams: Promise<{ billing?: string; email?: string; region?: string }>;
 }) {
-  const { billing, email: emailStatus } = await searchParams;
+  const { billing, email: emailStatus, region: regionParam } = await searchParams;
   if (!supabaseConfigured) redirect('/vendor/login');
   const supabase = await createClient();
   const { data: auth } = await supabase.auth.getUser();
@@ -54,6 +55,11 @@ export default async function VendorDashboardPage({
   const { data: adminRows } = await supabase.from('admin_emails').select('email').limit(1);
   const isAdmin = Boolean(adminRows && adminRows.length);
 
+  // Private details live in a table vendors can't read, so fetch this vendor's own row on the server
+  const { data: details } = v
+    ? (await createAdminClient()?.from('vendor_private').select('abn, food_registration').eq('vendor_id', v.id).maybeSingle()) ?? { data: null }
+    : { data: null };
+
   const values: ListingValues = {
     business_name: v?.business_name ?? '',
     description: v?.description ?? '',
@@ -69,14 +75,21 @@ export default async function VendorDashboardPage({
     facebook_url: v?.facebook_url ?? '',
     logo_url: v?.logo_url ?? '',
     cover_photo_url: v?.cover_photo_url ?? '',
+    region: v?.region ?? (isRegionId(regionParam) ? regionParam : ''),
+    abn: details?.abn ?? '',
+    food_registration: details?.food_registration ?? '',
   };
 
   // Pins on the map right now (Premium can have several)
   const pins = v ? activePins<{ id: string; suburb: string; event_name: string | null; notes: string | null; expires_at: string; started_at: string; lat: number; lng: number }>(v.vendor_live_locations) : [];
   const liveRow = pins[0] ?? null;
-  const tier: unknown = v?.subscription_tier;
-  const plan = isPlanId(tier) ? PLANS[tier] : null;
-  const can = (f: Parameters<typeof hasFeature>[1]) => hasFeature(v?.subscription_tier, f);
+  const tier = effectiveTier(v);
+  const trialing = onProTrial(v);
+  const plan = v ? PLANS[tier] : null;
+  const trialEnds = trialing
+    ? new Date(v!.pro_trial_ends_at).toLocaleDateString('en-AU', { day: 'numeric', month: 'long', timeZone: timeZoneFor(v!.state) })
+    : null;
+  const can = (f: Parameters<typeof hasFeature>[1]) => hasFeature(tier, f);
 
   // Pro extras: stats and enquiries
   const spots = v
@@ -104,6 +117,16 @@ export default async function VendorDashboardPage({
         .limit(50)
     : { data: null };
   const stats = v && can('analytics') ? await getVendorStats(supabase, v.id, spots, timeZoneFor(v.state, spots[0]?.lng)) : null;
+  // The Free plan sees one number: page views this month
+  const { count: pageViews } =
+    v && !stats
+      ? await supabase
+          .from('vendor_events')
+          .select('id', { count: 'exact', head: true })
+          .eq('vendor_id', v.id)
+          .eq('kind', 'profile_view')
+          .gte('created_at', new Date(Date.now() - 30 * 86400_000).toISOString())
+      : { count: null };
   const { data: enquiryRows } =
     v && can('enquiries')
       ? await supabase
@@ -125,7 +148,7 @@ export default async function VendorDashboardPage({
             </h1>
             <p className="text-[14px] mt-1" style={{ color: 'var(--muted)' }}>
               Logged in as {user.email}
-              {plan ? ` · ${plan.name} plan${v?.founding ? ' (founding vendor)' : ''}` : ''}
+              {plan ? ` · ${trialing ? 'Pro free trial' : `${plan.name} plan`}${v?.founding ? ' (founding vendor)' : ''}` : ''}
             </p>
           </div>
           <div className="flex gap-3 items-center">
@@ -150,6 +173,7 @@ export default async function VendorDashboardPage({
 
         {v && (
           <>
+            {can('menu') ? (
             <MenuEditor
               initial={[...(v.menu_items ?? [])]
                 .sort((a, b) => a.sort_order - b.sort_order)
@@ -161,6 +185,12 @@ export default async function VendorDashboardPage({
                   is_available: m.is_available,
                 }))}
             />
+            ) : (
+              <LockedCard title="Menu" planName={planFor('menu').name}>
+                Show your full menu with prices and dietary tags.
+                {(v.menu_items ?? []).length > 0 ? ' The menu you added is saved, and comes back if you upgrade.' : ''}
+              </LockedCard>
+            )}
             {can('schedule') ? (
             <ScheduleEditor
               initial={[...(v.vendor_schedule ?? [])]
@@ -186,7 +216,10 @@ export default async function VendorDashboardPage({
               <StatsCard stats={stats} />
             ) : (
               <LockedCard title="Your stats" planName={planFor('analytics').name}>
-                See how many people view your page and tap your pin, and when people search near your spots.
+                <strong style={{ color: 'var(--text)' }}>
+                  Your page was viewed {pageViews ?? 0} {pageViews === 1 ? 'time' : 'times'} in the last 30 days.
+                </strong>{' '}
+                See how many tapped your pin or contact links, and when people search near your spots.
               </LockedCard>
             )}
             <ReviewsCard reviews={(myReviews ?? []) as DashboardReview[]} />
@@ -197,13 +230,20 @@ export default async function VendorDashboardPage({
                 Add a &quot;Book this van&quot; form to your page, so people can enquire about weddings, parties and events.
               </LockedCard>
             )}
+            {!can('alerts') && (
+              <LockedCard title="Trading alerts" planName={planFor('alerts').name}>
+                Email everyone who has saved your van each day you start trading.
+              </LockedCard>
+            )}
             <BillingCard
-              planName={plan?.name ?? 'Basic'}
+              planName={trialing ? 'Pro free trial' : plan?.name ?? 'Free'}
+              trialEnds={trialEnds}
+              region={isRegionId(v.region) ? v.region : null}
               founding={Boolean(v.founding)}
               planStatus={v.plan_status ?? null}
               notice={
                 billing === 'none'
-                  ? 'We couldn\'t find a Stripe sign-up for your login email. Choose a plan on the Join page using the same email, or email hello@foodvansnear.me.'
+                  ? 'We couldn\'t find any billing details for your login email. If that seems wrong, email hello@foodvansnear.me.'
                   : billing === 'unavailable'
                     ? 'The billing page isn\'t available right now. Please try again shortly.'
                     : null

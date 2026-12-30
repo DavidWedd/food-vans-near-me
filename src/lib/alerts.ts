@@ -1,6 +1,7 @@
 import 'server-only';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { escapeHtml, sendEmail } from '@/lib/email';
+import { effectiveTier, hasFeature } from '@/lib/plans';
 import { localParts, timeZoneFor } from '@/lib/time';
 
 /**
@@ -12,10 +13,11 @@ export async function notifyFavourites(vendorId: string, suburb: string, note: s
   if (!db || !process.env.RESEND_API_KEY) return;
   try {
     const [{ data: vendor }, { data: fans }] = await Promise.all([
-      db.from('vendors').select('business_name, slug, status, state, home_lng').eq('id', vendorId).single(),
+      db.from('vendors').select('business_name, slug, status, state, home_lng, subscription_tier, pro_trial_ends_at').eq('id', vendorId).single(),
       db.from('favourites').select('user_id, email, unsubscribe_token').eq('vendor_id', vendorId).eq('notify', true).limit(500),
     ]);
     if (!vendor || vendor.status !== 'approved' || !fans?.length) return;
+    if (!hasFeature(effectiveTier(vendor), 'alerts')) return;
 
     const today = localParts(timeZoneFor(vendor.state, vendor.home_lng)).date;
     const { data: already } = await db.from('alerts_sent').select('user_id').eq('vendor_id', vendorId).eq('sent_on', today);

@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import type Stripe from 'stripe';
-import { FOUNDING, FOUNDING_REGIONS, PLANS, isPlanId, isRegionId } from '@/lib/plans';
+import { FOUNDING, FOUNDING_REGIONS, PAID_PLANS, isPaidPlanId, isRegionId } from '@/lib/plans';
+import { createClient, supabaseConfigured } from '@/lib/supabase/server';
 import { FOUNDING_METADATA, foundingSpotsByRegion, getOrCreatePrice, getStripe } from '@/lib/stripe';
 
 export const dynamic = 'force-dynamic';
@@ -20,13 +21,29 @@ export async function POST(request: NextRequest) {
 
   const form = await request.formData().catch(() => null);
   const planId = form?.get('plan');
-  if (!isPlanId(planId)) return back('invalid-plan');
-  const chosenPlan = PLANS[planId];
+  // The Free plan has nothing to pay, so it skips Stripe
+  if (planId === 'basic') return NextResponse.redirect(`${origin}/vendor/login?new=1`, 303);
+  if (!isPaidPlanId(planId)) return back('invalid-plan');
+  const chosenPlan = PAID_PLANS[planId];
 
   const regionId = form?.get('region');
 
   const stripe = getStripe();
   if (!stripe) return back('unavailable');
+
+  // Upgrading from the dashboard: use their login email so the plan finds its listing, and never sell a second plan
+  let loginEmail: string | undefined;
+  if (supabaseConfigured) {
+    const supabase = await createClient();
+    const { data: auth } = await supabase.auth.getUser();
+    if (auth.user) {
+      const { data: van } = await supabase.from('vendors').select('plan_status').eq('owner_id', auth.user.id).maybeSingle();
+      if (van) loginEmail = auth.user.email;
+      if (van?.plan_status && ['trialing', 'active', 'past_due', 'unpaid', 'paused'].includes(van.plan_status)) {
+        return NextResponse.redirect(`${origin}/vendor#billing`, 303);
+      }
+    }
+  }
 
   try {
     // 10% GST, already included in the price. Shows GST on invoices without needing Stripe Tax.
@@ -58,9 +75,10 @@ export async function POST(request: NextRequest) {
     const region = isRegionId(regionId) ? FOUNDING_REGIONS.find((r) => r.id === regionId) : undefined;
     const founding = Boolean(spots && region && spots[region.id] > 0);
     // Founding vendors always get Premium, so they have every feature from day one
-    const plan = founding ? PLANS.premium : chosenPlan;
+    const plan = founding ? PAID_PLANS.premium : chosenPlan;
     const price = await getOrCreatePrice(stripe, plan);
-    const trialDays = founding ? FOUNDING.freeDays : plan.trialDays;
+    // The free month of Pro happens on the site when they list, so a paid plan starts straight away
+    const trialDays = founding ? FOUNDING.freeDays : 0;
 
     const subscription_data: Stripe.Checkout.SessionCreateParams.SubscriptionData = {
       billing_mode: { type: 'flexible' },
@@ -78,6 +96,7 @@ export async function POST(request: NextRequest) {
     const metadata = subscription_data.metadata as Record<string, string>;
     const session = await stripe.checkout.sessions.create({
       mode: 'subscription',
+      ...(loginEmail ? { customer_email: loginEmail } : {}),
       // Copied onto the checkout too, so an open founding checkout holds its region's spot
       metadata,
       // Founding checkouts expire after 30 minutes (Stripe's minimum) so an abandoned one frees its spot quickly
@@ -104,12 +123,10 @@ export async function POST(request: NextRequest) {
         },
         submit: founding
           ? { message: `Founding vendor: ${plan.name} is free for 12 months. No card needed.` }
-          : trialDays > 0
-            ? { message: `Free for ${trialDays} days. We'll email you before it ends.` }
-            : undefined,
+          : undefined,
       },
       success_url: `${origin}/join/welcome?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${origin}/join#pricing`,
+      cancel_url: loginEmail ? `${origin}/vendor#billing` : `${origin}/join#pricing`,
       locale: 'en-GB',
     });
 
