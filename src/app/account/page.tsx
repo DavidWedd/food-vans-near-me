@@ -6,6 +6,7 @@ import { Footer } from '@/components/layout/Footer';
 import { createClient, supabaseConfigured } from '@/lib/supabase/server';
 import { FavouriteRow } from '@/components/account/FavouriteRow';
 import { signOutCustomer } from './actions';
+import { effectiveTier, hasFeature } from '@/lib/plans';
 import { activePins } from '@/lib/live';
 import { ChangeEmailCard } from '@/components/account/ChangeEmailCard';
 
@@ -22,7 +23,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   const [{ data: favs }, { data: reviews }, { data: ownVan }] = await Promise.all([
     supabase
       .from('favourites')
-      .select('vendor_id, notify, vendors(business_name, slug, suburb, vendor_live_locations(expires_at))')
+      .select('vendor_id, notify, vendors(business_name, slug, suburb, subscription_tier, pro_trial_ends_at, vendor_live_locations(expires_at))')
       .eq('user_id', auth.user.id)
       .order('created_at', { ascending: false }),
     supabase
@@ -68,13 +69,13 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
 
         {!favs || favs.length === 0 ? (
           <p className="text-[15px] mb-10" style={{ color: 'var(--muted)' }}>
-            No saved vans yet. Tap <strong>Save</strong> on any van&apos;s page and we&apos;ll email you when they start
-            trading. <Link href="/" className="underline">Find vans</Link>
+            No saved vans yet. Tap <strong>Save</strong> on any van&apos;s page to keep it here. Many vans can also
+            email you when they start trading. <Link href="/" className="underline">Find vans</Link>
           </p>
         ) : (
           <ul className="space-y-3 mb-10">
             {favs.map((f) => {
-              const v = one(f.vendors as unknown as { business_name: string; slug: string; suburb: string; vendor_live_locations: { expires_at: string } | { expires_at: string }[] | null });
+              const v = one(f.vendors as unknown as { business_name: string; slug: string; suburb: string; subscription_tier: string; pro_trial_ends_at: string | null; vendor_live_locations: { expires_at: string } | { expires_at: string }[] | null });
               if (!v) return null;
               const live = activePins(v.vendor_live_locations)[0] ?? null;
               return (
@@ -86,6 +87,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
                   suburb={v.suburb}
                   live={Boolean(live && new Date(live.expires_at) > new Date())}
                   notify={f.notify}
+                  alerts={hasFeature(effectiveTier(v), 'alerts')}
                 />
               );
             })}

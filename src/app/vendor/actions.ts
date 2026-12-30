@@ -6,7 +6,9 @@ import { notifyFavourites } from '@/lib/alerts';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { guessState, isInLiveArea, isStateCode, LIVE_AREA_NAME, LIVE_REGIONS } from '@/lib/regions';
-import { hasFeature } from '@/lib/plans';
+import { effectiveTier, hasFeature, isRegionId } from '@/lib/plans';
+import { createAdminClient } from '@/lib/supabase/admin';
+import { formatAbn, isValidAbn } from '@/lib/abn';
 import { syncVendorByEmail } from '@/lib/stripe-sync';
 import { notifyNewListing } from '@/lib/notify';
 import { MAX_LIVE_PINS } from '@/lib/live';
@@ -28,10 +30,12 @@ async function myVendor() {
   const { supabase, user } = await requireUser();
   const { data } = await supabase
     .from('vendors')
-    .select('id, slug, subscription_tier')
+    .select('id, slug, subscription_tier, pro_trial_ends_at')
     .eq('owner_id', user.id)
     .maybeSingle();
-  return { supabase, user, vendor: data as { id: string; slug: string; subscription_tier: string } | null };
+  // From here on, tier means the plan they have the use of right now (including the free month of Pro)
+  const vendor = data ? { id: data.id as string, slug: data.slug as string, subscription_tier: effectiveTier(data) } : null;
+  return { supabase, user, vendor };
 }
 
 function refreshPublic(slug?: string) {
@@ -65,6 +69,12 @@ function normaliseUrl(v: string) {
   return /^https?:\/\//i.test(v) ? v : `https://${v}`;
 }
 
+/** Saves the private details. Vendors can't write that table themselves, so this uses the server's access. */
+async function saveDetails(vendorId: string, details: { abn: string | null; food_registration: string | null }) {
+  const { error } = (await createAdminClient()?.from('vendor_private').update(details).eq('vendor_id', vendorId)) ?? {};
+  if (error) console.error('Could not save private vendor details', error);
+}
+
 /** The "Based here" point the form found for the home suburb, if it's somewhere we're live. */
 function homeFrom(formData: FormData, suburb: string) {
   const lat = Number(formData.get('home_lat') || NaN);
@@ -82,8 +92,16 @@ export async function saveListing(formData: FormData): Promise<ActionResult> {
   const business_name = clean(formData.get('business_name'), 80);
   if (business_name.length < 2) return { ok: false, error: 'Please enter your business name.' };
 
+  const region = formData.get('region');
+  if (!isRegionId(region)) return { ok: false, error: 'Please choose where you mostly trade.' };
+  const abn = clean(formData.get('abn'), 20);
+  if (abn && !isValidAbn(abn)) return { ok: false, error: 'That ABN doesn\'t look right. It should have 11 digits. You can leave it blank for now.' };
+  // Kept private, to help us check the van is real
+  const details = { abn: abn ? formatAbn(abn) : null, food_registration: clean(formData.get('food_registration'), 200) || null };
+
   const fields = {
     business_name,
+    region,
     description: clean(formData.get('description'), 1500) || null,
     suburb: clean(formData.get('suburb'), 60),
     cuisine_type: onlyAllowed(formData.getAll('cuisine_type'), CUISINES),
@@ -104,6 +122,7 @@ export async function saveListing(formData: FormData): Promise<ActionResult> {
     const pin = home ?? (before?.suburb === fields.suburb ? {} : { home_lat: null, home_lng: null });
     const { error } = await supabase.from('vendors').update({ ...fields, ...pin }).eq('id', vendor.id);
     if (error) return { ok: false, error: 'Sorry, that didn\'t save. Please try again.' };
+    await saveDetails(vendor.id, details);
     refreshPublic(vendor.slug);
     return { ok: true, message: 'Saved.' };
   }
@@ -112,8 +131,9 @@ export async function saveListing(formData: FormData): Promise<ActionResult> {
   const base = slugify(business_name);
   for (let attempt = 0; attempt < 5; attempt++) {
     const slug = attempt === 0 ? base : `${base}-${Math.random().toString(36).slice(2, 6)}`;
-    const { error } = await supabase.from('vendors').insert({ ...fields, ...(home ?? {}), slug });
+    const { data: created, error } = await supabase.from('vendors').insert({ ...fields, ...(home ?? {}), slug }).select('id').single();
     if (!error) {
+      await saveDetails(created.id, details);
       // If they've already signed up through Stripe, pick up their plan straight away
       await syncVendorByEmail(user.email);
       after(() => notifyNewListing({ businessName: business_name, suburb: fields.suburb, ownerEmail: user.email }));
@@ -145,7 +165,7 @@ export async function setPhoto(kind: 'logo' | 'cover', url: string): Promise<Act
 
 /**
  * "I'm here": puts the van on the map at the vendor's current spot for a set number of hours.
- * Basic and Pro have one pin, so a new spot replaces the old one. Premium can add up to
+ * Free and Pro have one pin, so a new spot replaces the old one. Premium can add up to
  * MAX_LIVE_PINS pins at once (for more than one van, or several events on the same day).
  */
 export async function goLive(input: {
@@ -233,6 +253,9 @@ export interface MenuInput {
 export async function saveMenu(items: MenuInput[]): Promise<ActionResult> {
   const { supabase, vendor } = await myVendor();
   if (!vendor) return { ok: false, error: 'Save your listing details first.' };
+  if (!hasFeature(vendor.subscription_tier, 'menu')) {
+    return { ok: false, error: 'Your menu is part of the Pro plan.' };
+  }
   const rows = items
     .filter((i) => i.name.trim())
     .slice(0, 60)

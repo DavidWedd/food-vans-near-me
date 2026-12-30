@@ -51,7 +51,7 @@ export default function TermsPage() {
         <li>you are authorised to act for the business, and the details you give us are true and up to date</li>
         <li>
           your business holds the registrations, permits and insurance it needs, including food business
-          registration with your local council and any permits for the places you trade
+          registration with your council or state or territory authority and any permits for the places you trade
         </li>
         <li>you&apos;ll only mark yourself as trading at a location when you are actually trading there</li>
         <li>you own, or have permission to use, the photos, logos and text you upload</li>
@@ -70,18 +70,28 @@ export default function TermsPage() {
       <h2>4. Plans, trials and payments</h2>
       <ul>
         <li>
+          The Free plan costs nothing and doesn&apos;t need a card. What it includes is shown on our{' '}
+          <Link href="/join#pricing">pricing page</Link>. If we reduce what it includes or stop offering it,
+          we&apos;ll give listed vendors at least 30 days&apos; notice by email.
+        </li>
+        <li>
+          New listings start with 30 days of Pro at no cost, counted from when we approve the listing. Your
+          dashboard shows the end date. After that you move to the Free plan automatically and nothing is
+          charged. We keep your menu and trading times in case you upgrade later.
+        </li>
+        <li>
           Paid plans are monthly subscriptions, billed in advance in Australian dollars. Prices
           {BUSINESS.gstRegistered ? ' include GST and we issue tax invoices' : ' are shown on the pricing page'}.
         </li>
         <li>Payments are processed by Stripe. Your subscription renews each month until you cancel.</li>
         <li>
-          Free trials and founding-vendor offers run for the period stated when you sign up. We&apos;ll email
-          you before a free period ends. Your plan only becomes paid if you add a payment method and choose to
-          continue.
+          Founding-vendor offers run for the period stated when you sign up. We&apos;ll email you before the
+          free period ends. Your plan only becomes paid if you add a payment method and choose to continue.
+          Otherwise you move to the Free plan.
         </li>
         <li>
           You can cancel at any time. Cancelling stops future payments, and your plan stays active until the
-          end of the period you&apos;ve paid for. There are no lock-in contracts.
+          end of the period you&apos;ve paid for. You then move to the Free plan. There are no lock-in contracts.
         </li>
         <li>
           Monthly fees aren&apos;t refunded for part months, except where the Australian Consumer Law requires

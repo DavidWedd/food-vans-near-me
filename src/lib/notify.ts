@@ -20,18 +20,22 @@ export async function notifyNewListing(opts: { businessName: string; suburb: str
 }
 
 /** Tells the vendor their listing is live. */
-export async function notifyApproved(opts: { to: string | null | undefined; businessName: string; slug: string }) {
+export async function notifyApproved(opts: { to: string | null | undefined; businessName: string; slug: string; proTrial?: boolean }) {
   if (!opts.to) return;
   const url = `${SITE}/van/${opts.slug}`;
   const login = `${SITE}/vendor/login`;
+  const trial = opts.proTrial
+    ? 'You have every Pro feature free for the next 30 days: your full menu, weekly trading times, booking enquiries, stats and email alerts to people who save your van. After that you move to our Free plan by yourself and stay on the map. There is nothing to cancel and nothing to pay.'
+    : '';
   await sendEmail({
     to: opts.to,
     subject: `${opts.businessName} is now on the map`,
-    text: `Good news - ${opts.businessName} is now live on Food Vans Near Me.\n\nYour page: ${url}\n\nWhen you start trading, log in on your phone (${login}) and tap "I'm here". Your pin appears on the map straight away and comes off by itself when you finish.\n\nTip: share your page on your Facebook and Instagram so regulars can save you and get a heads-up when you're trading.\n\nQuestions? Just reply to this email.\n\nDave\nFood Vans Near Me`,
+    text: `Good news - ${opts.businessName} is now live on Food Vans Near Me.\n\nYour page: ${url}\n\nWhen you start trading, log in on your phone (${login}) and tap "I'm here". Your pin appears on the map straight away and comes off by itself when you finish.${trial ? `\n\n${trial}` : ''}\n\nTip: share your page on your Facebook and Instagram so regulars can find you.\n\nQuestions? Just reply to this email.\n\nDave\nFood Vans Near Me`,
     html: `<p>Good news - <strong>${escapeHtml(opts.businessName)}</strong> is now live on Food Vans Near Me.</p>
 <p><a href="${url}">See your page</a></p>
 <p>When you start trading, <a href="${login}">log in on your phone</a> and tap <strong>"I'm here"</strong>. Your pin appears on the map straight away and comes off by itself when you finish.</p>
-<p>Tip: share your page on your Facebook and Instagram so regulars can save you and get a heads-up when you're trading.</p>
+${trial ? `<p>${trial}</p>` : ''}
+<p>Tip: share your page on your Facebook and Instagram so regulars can find you.</p>
 <p>Questions? Just reply to this email.</p>
 <p>Dave<br>Food Vans Near Me</p>`,
     replyTo: BUSINESS.email,

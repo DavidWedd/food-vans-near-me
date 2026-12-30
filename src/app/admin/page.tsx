@@ -6,7 +6,7 @@ import { Footer } from '@/components/layout/Footer';
 import { createClient, supabaseConfigured } from '@/lib/supabase/server';
 import { stripeInfoFor } from '@/lib/stripe-admin';
 import { foundingSpotsByRegion } from '@/lib/stripe';
-import { FOUNDING, FOUNDING_REGIONS } from '@/lib/plans';
+import { FOUNDING, FOUNDING_REGIONS, onProTrial } from '@/lib/plans';
 import { VendorAdminRow, type AdminVendor } from './VendorAdminRow';
 import { ReviewModeration, type AdminReview } from './ReviewModeration';
 import { activePins } from '@/lib/live';
@@ -31,7 +31,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   const vendorOfWeekId = (vow?.value as { vendor_id?: string | null } | null)?.vendor_id ?? null;
   const { data: all } = await supabase
     .from('vendors')
-    .select('*, vendor_live_locations(expires_at, suburb), vendor_private(owner_email, admin_notes)')
+    .select('*, vendor_live_locations(expires_at, suburb), vendor_private(owner_email, admin_notes, abn, food_registration)')
     .order('created_at', { ascending: false });
 
   const vendors = all ?? [];
@@ -56,6 +56,10 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         subscription_tier: v.subscription_tier,
         founding: v.founding,
         plan_status: v.plan_status ?? null,
+        pro_trial_until: onProTrial(v) ? v.pro_trial_ends_at : null,
+        region: FOUNDING_REGIONS.find((r) => r.id === v.region)?.name ?? null,
+        abn: priv?.abn ?? null,
+        food_registration: priv?.food_registration ?? null,
         admin_notes: priv?.admin_notes ?? '',
         vendor_of_week: v.id === vendorOfWeekId,
         created_at: v.created_at,

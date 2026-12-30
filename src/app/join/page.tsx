@@ -1,31 +1,36 @@
-import { Check, X as XIcon } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 import type { Metadata } from 'next';
 import { BUSINESS } from '@/lib/business';
 import { PlanButton } from '@/components/ui/PlanButton';
-import { FOUNDING, FOUNDING_REGIONS, PLANS, formatPrice, isRegionId } from '@/lib/plans';
+import { FOUNDING, FOUNDING_REGIONS, PLANS, PRO_TRIAL_DAYS, formatPrice, isRegionId, type PlanId } from '@/lib/plans';
 import { foundingSpotsByRegion, getStripe } from '@/lib/stripe';
 
 export const metadata: Metadata = {
   title: 'List Your Food Van - Food Vans Near Me',
   description:
-    'List your food truck, coffee cart or market stall on Food Vans Near Me. Get found by hungry Tasmanians looking for their next favourite food van.',
+    'List your food truck, coffee cart or market stall free on Food Vans Near Me. Get found by hungry Tasmanians looking for their next favourite food van.',
 };
 
-const FEATURES = [
-  { label: 'Live location pin', basic: true, pro: true, premium: true },
-  { label: 'Vendor profile + photos', basic: true, pro: true, premium: true },
-  { label: 'Menu listing', basic: true, pro: true, premium: true },
-  { label: '"I\'m here" button', basic: true, pro: true, premium: true },
-  { label: 'Weekly trading times', basic: false, pro: true, premium: true },
-  { label: '"Book this van" enquiry form', basic: false, pro: true, premium: true },
-  { label: 'Stats: views, taps and nearby searches', basic: false, pro: true, premium: true },
-  { label: 'Featured map pin', basic: false, pro: false, premium: true },
-  { label: 'Several vans or events on the map at once', basic: false, pro: false, premium: true },
-  { label: 'Vendor of the Week eligibility', basic: false, pro: false, premium: true },
-  { label: 'Priority support', basic: false, pro: false, premium: true },
+/** Which plan each feature starts on. Higher plans include everything in the plans before them. */
+const FEATURES: { label: string; from: PlanId }[] = [
+  { label: 'Your own page with logo, cover photo and contact links', from: 'basic' },
+  { label: '"Based here" pin, so you\'re on the map even when you\'re closed', from: 'basic' },
+  { label: '"I\'m here" button to go live on the map', from: 'basic' },
+  { label: 'Customer reviews', from: 'basic' },
+  { label: 'Monthly page view count', from: 'basic' },
+  { label: 'Full menu with prices', from: 'pro' },
+  { label: 'Weekly trading times that show you automatically', from: 'pro' },
+  { label: 'Email alerts to people who save your van', from: 'pro' },
+  { label: '"Book this van" enquiry form', from: 'pro' },
+  { label: 'Full stats: taps and nearby searches', from: 'pro' },
+  { label: 'Featured gold pin and top spot in lists', from: 'premium' },
+  { label: 'Up to 5 vans or events on the map at once', from: 'premium' },
+  { label: 'Vendor of the Week eligibility', from: 'premium' },
+  { label: 'Priority support', from: 'premium' },
 ];
+const PLAN_ORDER: PlanId[] = ['basic', 'pro', 'premium'];
 
 const FAQS = [
   {
@@ -41,12 +46,20 @@ const FAQS = [
     a: 'You can specify which payment methods you accept: EFTPOS, cash, Apple Pay and Google Pay. This is displayed on your profile so customers know what to bring.',
   },
   {
+    q: 'Is the Free plan really free?',
+    a: `Yes. No card, no trial that turns into a bill and no end date. New vans get ${PRO_TRIAL_DAYS} days of Pro first so you can try everything, then move to Free by themselves. You only pay if you choose to upgrade.`,
+  },
+  {
+    q: 'What happens when my 30 days of Pro ends?',
+    a: 'Your van stays on the map with its page, "Based here" pin, "I\'m here" button and reviews. Your menu, weekly times, trading alerts, booking form and full stats switch off. We keep your menu and times, so they come back if you upgrade.',
+  },
+  {
     q: 'Do I need an ABN to sign up?',
-    a: 'No. You can add your ABN at checkout if you have one, and it will appear on your tax invoices.',
+    a: 'No. If you have one, adding it helps us check and approve your van faster. It isn\'t shown publicly.',
   },
   {
     q: 'What is the founding vendor offer?',
-    a: 'We have 15 founding spots for Tasmanian food vans, coffee carts and mobile food businesses, shared across the state: 6 in the South, 4 in the North, 3 in the North West and 2 on the East Coast. Founding vendors get Premium, our top plan, free for 12 months. No credit card needed. We\'ll email you before the free year ends, and you only pay if you add a card and choose to continue.',
+    a: 'We have 15 founding spots for Tasmanian food vans, coffee carts and mobile food businesses, shared across the state: 6 in the South, 4 in the North, 3 in the North West and 2 on the East Coast. Founding vendors get Premium, our top plan, free for 12 months. No credit card needed. We\'ll email you before the free year ends. You only pay if you add a card and choose to continue. Otherwise you move to the Free plan and stay on the map.',
   },
   {
     q: 'I run more than one van. Do I need more than one listing?',
@@ -54,38 +67,9 @@ const FAQS = [
   },
   {
     q: 'Can I cancel anytime?',
-    a: 'Yes. There are no lock-in contracts. Cancel any time and your plan stays active until the end of the period you\'ve paid for.',
+    a: 'Yes. There are no lock-in contracts. Cancel any time and your plan stays active until the end of the period you\'ve paid for. Then you move to the Free plan and stay on the map.',
   },
 ];
-
-function FeatureRow({ label, basic, pro, premium }: { label: string; basic: boolean; pro: boolean; premium: boolean }) {
-  return (
-    <tr className="border-b" style={{ borderColor: 'var(--border)' }}>
-      <td className="py-3 pr-4 text-[14px]" style={{ color: 'var(--text)' }}>{label}</td>
-      <td className="text-center py-3">
-        {basic ? (
-          <Check size={16} aria-label="Included" style={{ color: 'var(--success)', margin: 'auto' }} />
-        ) : (
-          <XIcon size={16} aria-label="Not included" style={{ color: 'var(--muted)', margin: 'auto' }} />
-        )}
-      </td>
-      <td className="text-center py-3">
-        {pro ? (
-          <Check size={16} aria-label="Included" style={{ color: 'var(--success)', margin: 'auto' }} />
-        ) : (
-          <XIcon size={16} aria-label="Not included" style={{ color: 'var(--muted)', margin: 'auto' }} />
-        )}
-      </td>
-      <td className="text-center py-3">
-        {premium ? (
-          <Check size={16} aria-label="Included" style={{ color: 'var(--success)', margin: 'auto' }} />
-        ) : (
-          <XIcon size={16} aria-label="Not included" style={{ color: 'var(--muted)', margin: 'auto' }} />
-        )}
-      </td>
-    </tr>
-  );
-}
 
 export default async function JoinPage({
   searchParams,
@@ -101,16 +85,11 @@ export default async function JoinPage({
   // Founding spots are per region. The vendor picks theirs in the offer box below.
   const region = isRegionId(regionParam) ? FOUNDING_REGIONS.find((r) => r.id === regionParam) : undefined;
   const regionFull = Boolean(region && spotsByRegion && spotsByRegion[region.id] === 0);
-  // The free year shows on the plans unless the vendor's own region has run out.
+  // The free Premium year shows on the plans unless the vendor's own region has run out.
   const foundingOpen = offerOpen && !regionFull;
-  // Founding vendors always get Premium, whichever plan button they press
-  const trialLabel = (days: number, cents: number) =>
-    foundingOpen
-      ? `Founding vendors get Premium free for 12 months, then ${formatPrice(PLANS.premium.priceCents)}/mo`
-      : days > 0
-        ? `Free ${days}-day trial, then ${formatPrice(cents)}/mo`
-        : `${formatPrice(cents)}/mo`;
-  const ctaLabel = (days: number) => (foundingOpen ? 'Claim free Premium year' : days > 0 ? 'Start free trial' : 'Get started');
+  const freeHref = `/vendor/login?new=1${region ? `&region=${region.id}` : ''}`;
+  const proPrice = `${formatPrice(PLANS.pro.priceCents)}/mo`;
+  const premiumPrice = `${formatPrice(PLANS.premium.priceCents)}/mo`;
 
   return (
     <>
@@ -131,7 +110,7 @@ export default async function JoinPage({
             List Your Food Van
           </h1>
           <p className="text-[17px] max-w-2xl mx-auto mb-2" style={{ color: 'var(--muted)' }}>
-            Get found by hungry Tasmanians looking for their next favourite food van
+            Get found by hungry Tasmanians looking for their next favourite food van. It&apos;s free to be on the map.
           </p>
         </div>
 
@@ -174,7 +153,7 @@ export default async function JoinPage({
               {FOUNDING.spots} founding vendors across Tasmania get Premium free for 12 months
             </p>
             <p className="text-[15px] mb-4" style={{ color: 'var(--muted)' }}>
-              Every feature, no card, no catch. Choose where you mostly trade, then tap Claim free Premium year below.
+              Every feature, no card. After 12 months, stay on Premium, switch to Pro or move to Free. Choose where you mostly trade, then tap Claim free Premium year below.
             </p>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-left">
               {FOUNDING_REGIONS.map((r) => {
@@ -204,188 +183,74 @@ export default async function JoinPage({
             {region && (
               <p className="text-[15px] font-bold mt-4" style={{ color: 'var(--text)' }}>
                 {regionFull
-                  ? `The ${region.name} founding spots are all taken. You can still join with the free trial below.`
+                  ? `The ${region.name} founding spots are all taken. You can still list your van free below.`
                   : `${region.name} selected. Now tap Claim free Premium year below.`}
               </p>
             )}
           </div>
           )}
-          <div className="max-w-5xl mx-auto">
-            {/* Desktop: feature table */}
-            <div className="hidden lg:block">
-              <table className="w-full border-collapse">
-                <thead>
-                  <tr>
-                    <th className="text-left pb-6 pr-4" />
-                    {/* Basic */}
-                    <th className="pb-6 px-4">
-                      <div
-                        className="rounded-2xl border p-5"
-                        style={{
-                          backgroundColor: 'var(--surface)',
-                          borderColor: 'var(--border)',
-                        }}
-                      >
-                        <p className="font-bold text-[18px] mb-1" style={{ fontFamily: 'var(--font-display)', color: 'var(--text)' }}>Basic</p>
-                        <p className="text-[13px] mb-3" style={{ color: 'var(--muted)' }}>{trialLabel(PLANS.basic.trialDays, PLANS.basic.priceCents)}</p>
-                        <PlanButton
-                          plan="basic"
-                          region={region?.id}
-                          enabled={checkoutEnabled}
-                          className="block text-center rounded-full py-2 text-[14px] font-semibold border"
-                          style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
-                        >
-                          {ctaLabel(PLANS.basic.trialDays)}
-                        </PlanButton>
-                      </div>
-                    </th>
-                    {/* Pro */}
-                    <th className="pb-6 px-4">
-                      <div
-                        className="rounded-2xl border-2 p-5"
-                        style={{
-                          backgroundColor: 'var(--surface)',
-                          borderColor: 'var(--primary)',
-                          boxShadow: '0 0 0 1px var(--primary)',
-                        }}
-                      >
-                        <div className="flex items-center gap-2 mb-1">
-                          <p className="font-bold text-[18px]" style={{ fontFamily: 'var(--font-display)', color: 'var(--text)' }}>Pro</p>
-                          <span
-                            className="text-[11px] font-bold px-2 py-0.5 rounded-full"
-                            style={{ backgroundColor: 'var(--primary)', color: 'white' }}
-                          >
-                            Most Popular
-                          </span>
-                        </div>
-                        <p className="text-[13px] mb-3" style={{ color: 'var(--muted)' }}>{trialLabel(PLANS.pro.trialDays, PLANS.pro.priceCents)}</p>
-                        <PlanButton
-                          plan="pro"
-                          region={region?.id}
-                          enabled={checkoutEnabled}
-                          className="block text-center rounded-full py-2 text-[14px] font-semibold text-white"
-                          style={{ backgroundColor: 'var(--primary)' }}
-                        >
-                          {ctaLabel(PLANS.pro.trialDays)}
-                        </PlanButton>
-                      </div>
-                    </th>
-                    {/* Premium */}
-                    <th className="pb-6 px-4">
-                      <div
-                        className="rounded-2xl border p-5"
-                        style={{
-                          backgroundColor: 'var(--surface)',
-                          borderColor: 'var(--border)',
-                        }}
-                      >
-                        <p className="font-bold text-[18px] mb-1" style={{ fontFamily: 'var(--font-display)', color: 'var(--text)' }}>Premium</p>
-                        <p className="text-[13px] mb-3" style={{ color: 'var(--muted)' }}>{trialLabel(PLANS.premium.trialDays, PLANS.premium.priceCents)}</p>
-                        <PlanButton
-                          plan="premium"
-                          region={region?.id}
-                          enabled={checkoutEnabled}
-                          className="block text-center rounded-full py-2 text-[14px] font-semibold text-white"
-                          style={{ backgroundColor: 'var(--teal)' }}
-                        >
-                          {foundingOpen ? 'Claim free Premium year' : 'Get Premium'}
-                        </PlanButton>
-                      </div>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {FEATURES.map((f) => (
-                    <FeatureRow key={f.label} {...f} />
-                  ))}
-                </tbody>
-              </table>
-              <p className="text-center text-[13px] mt-4" style={{ color: 'var(--muted)' }}>
-                All prices include GST
-              </p>
-            </div>
-
-            {/* Mobile: stacked cards */}
-            <div className="lg:hidden grid grid-cols-1 sm:grid-cols-3 gap-5">
-              {[
-                {
-                  id: 'basic' as const,
-                  name: 'Basic',
-                  price: trialLabel(PLANS.basic.trialDays, PLANS.basic.priceCents),
-                  highlight: false,
-                  cta: ctaLabel(PLANS.basic.trialDays),
-                  ctaStyle: { borderColor: 'var(--border)', color: 'var(--text)' } as React.CSSProperties,
-                  ctaClass: 'border',
+          <div className="max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
+            {PLAN_ORDER.map((id) => {
+              const card = {
+                basic: {
+                  price: '$0',
+                  note: `No card, no end date. Starts with ${PRO_TRIAL_DAYS} days of Pro.`,
+                  heading: 'Get found',
                 },
-                {
-                  id: 'pro' as const,
-                  name: 'Pro',
-                  price: trialLabel(PLANS.pro.trialDays, PLANS.pro.priceCents),
-                  highlight: true,
-                  cta: ctaLabel(PLANS.pro.trialDays),
-                  ctaStyle: { backgroundColor: 'var(--primary)', color: 'white' } as React.CSSProperties,
-                  ctaClass: '',
+                pro: { price: proPrice, note: `Free for your first ${PRO_TRIAL_DAYS} days, no card needed.`, heading: 'Bring in customers and bookings' },
+                premium: {
+                  price: premiumPrice,
+                  note: foundingOpen ? 'Free for 12 months for founding vendors.' : 'Billed monthly from the day you start.',
+                  heading: 'Be seen first',
                 },
-                {
-                  id: 'premium' as const,
-                  name: 'Premium',
-                  price: trialLabel(PLANS.premium.trialDays, PLANS.premium.priceCents),
-                  highlight: false,
-                  cta: foundingOpen ? 'Claim free Premium year' : 'Get Premium',
-                  ctaStyle: { backgroundColor: 'var(--teal)', color: 'white' } as React.CSSProperties,
-                  ctaClass: '',
-                },
-              ].map((plan) => (
+              }[id];
+              const highlight = foundingOpen ? id === 'premium' : id === 'pro';
+              const level = PLAN_ORDER.indexOf(id);
+              const own = FEATURES.filter((f) => f.from === id);
+              const buttonClass = 'block w-full text-center rounded-full py-2.5 text-[15px] font-semibold';
+              const solid = { backgroundColor: 'var(--primary)', color: 'white' } as React.CSSProperties;
+              const outline = { border: '1px solid var(--border)', color: 'var(--text)' } as React.CSSProperties;
+              return (
                 <div
-                  key={plan.name}
-                  className="rounded-2xl border p-5"
-                  style={{
-                    backgroundColor: 'var(--surface)',
-                    borderColor: plan.highlight ? 'var(--primary)' : 'var(--border)',
-                    borderWidth: plan.highlight ? 2 : 1,
-                  }}
+                  key={id}
+                  className="rounded-2xl p-5 flex flex-col"
+                  style={{ backgroundColor: 'var(--surface)', border: highlight ? '2px solid var(--primary)' : '1px solid var(--border)' }}
                 >
-                  {plan.highlight && (
-                    <span
-                      className="text-[11px] font-bold px-2 py-0.5 rounded-full mb-2 inline-block"
-                      style={{ backgroundColor: 'var(--primary)', color: 'white' }}
-                    >
-                      Most Popular
-                    </span>
-                  )}
-                  <h3
-                    className="text-[20px] font-bold mb-1"
-                    style={{ fontFamily: 'var(--font-display)', color: 'var(--text)' }}
-                  >
-                    {plan.name}
+                  <h3 className="text-[20px] font-bold" style={{ fontFamily: 'var(--font-display)', color: 'var(--text)' }}>
+                    {PLANS[id].name}
                   </h3>
-                  <p className="text-[14px] mb-4" style={{ color: 'var(--muted)' }}>
-                    {plan.price}
-                  </p>
-                  <ul className="space-y-2 mb-5">
-                    {FEATURES.map((f) => {
-                      const included = plan.name === 'Basic' ? f.basic : plan.name === 'Pro' ? f.pro : f.premium;
-                      return (
-                        <li key={f.label} className="flex items-center gap-2 text-[13px]" style={{ color: included ? 'var(--text)' : 'var(--muted)', opacity: included ? 1 : 0.5 }}>
-                          {included ? <Check size={14} style={{ color: 'var(--success)' }} /> : <XIcon size={14} />}
-                          {f.label}
-                        </li>
-                      );
-                    })}
+                  <p className="text-[14px] mb-3" style={{ color: 'var(--muted)' }}>{card.heading}</p>
+                  <p className="text-[26px] font-extrabold" style={{ fontFamily: 'var(--font-display)', color: 'var(--text)' }}>{card.price}</p>
+                  <p className="text-[13px] mb-4" style={{ color: 'var(--muted)' }}>{card.note}</p>
+                  <ul className="space-y-2 mb-6 flex-1">
+                    {level > 0 && (
+                      <li className="text-[14px] font-semibold" style={{ color: 'var(--text)' }}>
+                        Everything in {PLANS[PLAN_ORDER[level - 1]].name}, plus:
+                      </li>
+                    )}
+                    {own.map((f) => (
+                      <li key={f.label} className="flex items-start gap-2 text-[14px]" style={{ color: 'var(--text)' }}>
+                        <Check size={16} className="mt-0.5 flex-shrink-0" style={{ color: 'var(--success)' }} aria-hidden="true" />
+                        {f.label}
+                      </li>
+                    ))}
                   </ul>
-                  <PlanButton
-                    plan={plan.id}
-                    region={region?.id}
-                          enabled={checkoutEnabled}
-                    className={`block text-center rounded-full py-2.5 text-[14px] font-semibold ${plan.ctaClass}`}
-                    style={plan.ctaStyle}
-                  >
-                    {plan.cta}
-                  </PlanButton>
+                  {id === 'premium' ? (
+                    <PlanButton plan="premium" region={region?.id} enabled={checkoutEnabled} className={buttonClass} style={highlight ? solid : outline}>
+                      {foundingOpen ? 'Claim free Premium year' : 'Get Premium'}
+                    </PlanButton>
+                  ) : (
+                    <a href={freeHref} className={buttonClass} style={highlight ? solid : outline}>
+                      {id === 'basic' ? 'List my van free' : `Try Pro free for ${PRO_TRIAL_DAYS} days`}
+                    </a>
+                  )}
                 </div>
-              ))}
-            </div>
+              );
+            })}
           </div>
+          <p className="text-center text-[13px] mt-4" style={{ color: 'var(--muted)' }}>
+            All prices include GST. Cancel any time.
+          </p>
         </section>
 
         {/* How it works */}
@@ -402,7 +267,7 @@ export default async function JoinPage({
                 {
                   icon: '📝',
                   title: 'Create your profile',
-                  desc: 'Add photos, your menu, dietary info and social links. Takes less than 10 minutes.',
+                  desc: 'Add photos, what you sell, dietary info and social links. Takes less than 10 minutes.',
                 },
                 {
                   icon: '📍',
@@ -486,18 +351,18 @@ export default async function JoinPage({
           </h2>
           <p className="text-[16px] mb-8" style={{ color: 'var(--muted)' }}>
             {foundingOpen
-              ? `${FOUNDING.spots} founding vendors across Tasmania get Premium free for 12 months. Sign up in a couple of minutes and we'll help set up your listing.`
-              : 'Sign up in a couple of minutes and we\'ll help set up your listing.'}
+              ? `${FOUNDING.spots} founding vendors across Tasmania get Premium free for 12 months. Every other van can be on the map free.`
+              : 'Being on the map is free. Upgrade only if you want more.'}
           </p>
           <a
             href="#pricing"
             className="inline-flex items-center gap-2 rounded-full px-8 py-4 text-[16px] font-bold text-white"
             style={{ backgroundColor: 'var(--primary)' }}
           >
-            {foundingOpen ? 'Claim a founding spot' : 'Choose a plan'}
+            {foundingOpen ? 'See the plans' : 'List my van free'}
           </a>
           <p className="mt-3 text-[13px]" style={{ color: 'var(--muted)' }}>
-            No credit card needed for free periods. Cancel any time.
+            No credit card needed for the Free plan.
           </p>
         </section>
       </main>

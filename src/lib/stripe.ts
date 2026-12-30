@@ -1,6 +1,6 @@
 import 'server-only';
 import Stripe from 'stripe';
-import { FOUNDING_REGIONS, isRegionId, type Plan, type RegionId } from './plans';
+import { FOUNDING_REGIONS, isRegionId, type PaidPlan, type RegionId } from './plans';
 
 let client: Stripe | null = null;
 
@@ -53,7 +53,7 @@ export async function foundingSpotsByRegion(): Promise<Record<RegionId, number> 
  * Finds the Stripe price for a plan by its lookup key. If it doesn't exist yet (e.g. a brand new
  * live account), creates the product and monthly GST-inclusive price so no manual setup is needed.
  */
-export async function getOrCreatePrice(stripe: Stripe, plan: Plan): Promise<Stripe.Price> {
+export async function getOrCreatePrice(stripe: Stripe, plan: PaidPlan): Promise<Stripe.Price> {
   const find = async () =>
     (await stripe.prices.list({ lookup_keys: [plan.lookupKey], active: true, limit: 1 })).data[0];
   const existing = await find();

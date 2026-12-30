@@ -2,7 +2,7 @@ import 'server-only';
 import type Stripe from 'stripe';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { getOrCreatePrice, getStripe } from '@/lib/stripe';
-import { PLANS, isPlanId, type PlanId } from '@/lib/plans';
+import { PAID_PLANS, isPlanId, type PlanId } from '@/lib/plans';
 
 /** Statuses where the vendor keeps their plan's features. */
 const ACTIVE = new Set(['trialing', 'active', 'past_due']);
@@ -21,7 +21,7 @@ export function planFromSubscription(sub: Stripe.Subscription): PlanState {
   const paidTier: PlanId = isPlanId(fromPrice) ? fromPrice : isPlanId(fromMeta) ? fromMeta : 'basic';
   const active = ACTIVE.has(sub.status);
   return {
-    // A cancelled or unpaid vendor drops to Basic features; the admin decides whether to hide them
+    // A cancelled or unpaid vendor moves to the Free plan and stays on the map
     tier: active ? paidTier : 'basic',
     founding: sub.metadata?.founding === 'true',
     status: sub.status,
@@ -146,17 +146,17 @@ export async function findCustomerId(vendorId: string, email: string | null | un
 }
 
 /**
- * Makes sure Stripe's self-service billing page is set up: vendors can switch between our three plans,
+ * Makes sure Stripe's self-service billing page is set up: vendors can switch between Pro and Premium,
  * update their card, see invoices and cancel at the end of the period.
  */
 export async function ensurePortalConfiguration(stripe: Stripe): Promise<string> {
   const existing = await stripe.billingPortal.configurations.list({ active: true, limit: 20 });
-  const ours = existing.data.find((c) => c.metadata?.fvnm === 'v2');
+  const ours = existing.data.find((c) => c.metadata?.fvnm === 'v3');
   if (ours) return ours.id;
 
-  // Make sure all three plans exist in Stripe first. Prices are otherwise only created the first time
+  // Make sure both paid plans exist in Stripe first. Prices are otherwise only created the first time
   // someone signs up to that plan, and a billing page built before then could never offer an upgrade.
-  const prices = await Promise.all(Object.values(PLANS).map((plan) => getOrCreatePrice(stripe, plan)));
+  const prices = await Promise.all(Object.values(PAID_PLANS).map((plan) => getOrCreatePrice(stripe, plan)));
   const products = prices.map((p) => ({
     product: typeof p.product === 'string' ? p.product : p.product.id,
     prices: [p.id],
@@ -188,7 +188,7 @@ export async function ensurePortalConfiguration(stripe: Stripe): Promise<string>
           }
         : { enabled: false },
     },
-    metadata: { fvnm: 'v2' },
+    metadata: { fvnm: 'v3' },
   });
   return config.id;
 }

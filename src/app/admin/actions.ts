@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { after } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { isPlanId } from '@/lib/plans';
+import { PLANS, effectiveTier, isPlanId, onProTrial, proTrialEnd } from '@/lib/plans';
 import { guessState, isInLiveArea, isStateCode } from '@/lib/regions';
 import { syncVendorByEmail } from '@/lib/stripe-sync';
 import { notifyApproved } from '@/lib/notify';
@@ -31,13 +31,14 @@ type VendorForApproval = {
   slug: string;
   business_name: string;
   status: string;
+  pro_trial_ends_at: string | null;
   vendor_private: { owner_email: string | null } | { owner_email: string | null }[] | null;
 };
 
 async function loadForApproval(supabase: Awaited<ReturnType<typeof createClient>>, id: string) {
   const { data } = await supabase
     .from('vendors')
-    .select('slug, business_name, status, vendor_private(owner_email)')
+    .select('slug, business_name, status, pro_trial_ends_at, vendor_private(owner_email)')
     .eq('id', id)
     .single();
   const v = data as VendorForApproval | null;
@@ -45,10 +46,23 @@ async function loadForApproval(supabase: Awaited<ReturnType<typeof createClient>
   return { v, ownerEmail: priv?.owner_email ?? null };
 }
 
-/** Emails the owner the first time their listing goes live. */
-function tellOwnerIfNewlyLive(v: VendorForApproval | null, ownerEmail: string | null) {
-  if (!v || v.status === 'approved' || !ownerEmail) return;
-  after(() => notifyApproved({ to: ownerEmail, businessName: v.business_name, slug: v.slug }));
+/**
+ * First time a listing goes live: their free month of Pro starts now (not when they filled in the form),
+ * and the owner gets a "you're on the map" email.
+ */
+async function firstApproval(supabase: Awaited<ReturnType<typeof createClient>>, id: string, v: VendorForApproval | null, ownerEmail: string | null) {
+  if (!v || v.status !== 'pending') return;
+  let trial = false;
+  if (v.pro_trial_ends_at) {
+    const { data } = await supabase
+      .from('vendors')
+      .update({ pro_trial_ends_at: proTrialEnd() })
+      .eq('id', id)
+      .select('subscription_tier, pro_trial_ends_at')
+      .single();
+    trial = onProTrial(data);
+  }
+  if (ownerEmail) after(() => notifyApproved({ to: ownerEmail, businessName: v.business_name, slug: v.slug, proTrial: trial }));
 }
 
 export async function setStatus(id: string, status: 'approved' | 'hidden' | 'pending'): Promise<AdminResult> {
@@ -56,7 +70,7 @@ export async function setStatus(id: string, status: 'approved' | 'hidden' | 'pen
   const { v, ownerEmail } = await loadForApproval(supabase, id);
   const { data, error } = await supabase.from('vendors').update({ status }).eq('id', id).select('slug').single();
   if (error) return { ok: false, error: 'That didn\'t save.' };
-  if (status === 'approved') tellOwnerIfNewlyLive(v, ownerEmail);
+  if (status === 'approved') await firstApproval(supabase, id, v, ownerEmail);
   refresh(data.slug);
   return { ok: true, message: status === 'approved' ? 'Approved - they\'re on the map.' : status === 'hidden' ? 'Hidden from the public.' : 'Moved back to waiting.' };
 }
@@ -67,15 +81,15 @@ export async function approveWithStripe(id: string): Promise<AdminResult> {
   const { v, ownerEmail } = await loadForApproval(supabase, id);
   const { error } = await supabase.from('vendors').update({ status: 'approved' }).eq('id', id);
   if (error) return { ok: false, error: 'That didn\'t save.' };
-  tellOwnerIfNewlyLive(v, ownerEmail);
   await syncVendorByEmail(ownerEmail);
-  const { data: after_ } = await supabase.from('vendors').select('subscription_tier, founding, plan_status').eq('id', id).single();
+  await firstApproval(supabase, id, v, ownerEmail);
+  const { data: after_ } = await supabase.from('vendors').select('subscription_tier, founding, plan_status, pro_trial_ends_at').eq('id', id).single();
   refresh(v?.slug);
   return {
     ok: true,
-    message: after_?.plan_status
-      ? `Approved on the ${after_.subscription_tier} plan${after_.founding ? ' (founding)' : ''}.`
-      : 'Approved. No Stripe sign-up found for their email, so they\'re on Basic - set the plan by hand if needed.',
+    message: onProTrial(after_)
+      ? 'Approved. They have Pro free for 30 days, then move to the Free plan.'
+      : `Approved on the ${PLANS[effectiveTier(after_)].name} plan${after_?.founding ? ' (founding)' : ''}.`,
   };
 }
 

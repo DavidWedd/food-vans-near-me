@@ -1,4 +1,5 @@
 import { Lock } from 'lucide-react';
+import { PAID_PLANS, formatPrice } from '@/lib/plans';
 import type { VendorStats } from '@/lib/vendor-stats';
 
 const cardStyle = { borderColor: 'var(--border)', backgroundColor: 'var(--surface)' };
@@ -163,17 +164,26 @@ const STATUS_TEXT: Record<string, string> = {
   paused: 'Paused',
 };
 
+/** Stripe statuses where the vendor has a plan to manage. Anything else means they can start a new one. */
+const HAS_PLAN = new Set(['trialing', 'active', 'past_due', 'unpaid', 'paused']);
+
 export function BillingCard({
   planName,
   founding,
   planStatus,
+  trialEnds,
+  region,
   notice,
 }: {
   planName: string;
   founding: boolean;
   planStatus: string | null;
+  /** Date the free month of Pro ends, e.g. "30 January", or null if they aren't on it. */
+  trialEnds: string | null;
+  region: string | null;
   notice: string | null;
 }) {
+  const hasPlan = planStatus !== null && HAS_PLAN.has(planStatus);
   return (
     <section id="billing" className="rounded-2xl border p-5 sm:p-6 mb-6" style={cardStyle}>
       <h2 className="text-[20px] font-bold mb-1" style={{ fontFamily: 'var(--font-display)', color: 'var(--text)' }}>
@@ -181,28 +191,66 @@ export function BillingCard({
       </h2>
       <p className="text-[15px] mb-4" style={{ color: 'var(--text)' }}>
         <strong>{planName}</strong>
-        {founding ? ' · founding vendor' : ''}
-        {planStatus ? ` · ${STATUS_TEXT[planStatus] ?? planStatus}` : ''}
+        {founding && hasPlan ? ' · founding vendor' : ''}
+        {hasPlan ? ` · ${STATUS_TEXT[planStatus] ?? planStatus}` : ''}
+        {trialEnds ? ` · until ${trialEnds}` : ''}
       </p>
       {notice && (
         <p role="status" className="text-[14px] mb-4 rounded-xl px-4 py-3" style={{ backgroundColor: 'var(--surface-off)', color: 'var(--text)' }}>
           {notice}
         </p>
       )}
-      <div className="flex flex-wrap gap-3 items-center">
-        <form action="/api/billing" method="post">
-          <button className="rounded-full px-6 py-3 text-[15px] font-semibold text-white" style={{ backgroundColor: 'var(--primary)' }}>
-            Change plan, card or billing details
-          </button>
-        </form>
-        <a href="/join#pricing" className="text-[14px] underline" style={{ color: 'var(--muted)' }}>
-          Compare plans
-        </a>
-      </div>
-      <p className="text-[12px] mt-3" style={{ color: 'var(--muted)' }}>
-        Opens Stripe&apos;s secure billing page. You can switch plans, add or update a card, see invoices, or cancel at the
-        end of your billing period.
-      </p>
+      {hasPlan ? (
+        <>
+          <div className="flex flex-wrap gap-3 items-center">
+            <form action="/api/billing" method="post">
+              <button className="rounded-full px-6 py-3 text-[15px] font-semibold text-white" style={{ backgroundColor: 'var(--primary)' }}>
+                Change plan, card or billing details
+              </button>
+            </form>
+            <ComparePlans />
+          </div>
+          <p className="text-[12px] mt-3" style={{ color: 'var(--muted)' }}>
+            Opens Stripe&apos;s secure billing page. You can switch plans, add or update a card, see invoices, or cancel. If
+            you cancel, you move to the Free plan when your current period ends and stay on the map.
+          </p>
+        </>
+      ) : (
+        <>
+          <p className="text-[14px] mb-4" style={{ color: 'var(--muted)' }}>
+            {trialEnds
+              ? `You have every Pro feature free until ${trialEnds}. After that you move to the Free plan by yourself. There's nothing to cancel and nothing to pay.`
+              : 'The Free plan costs nothing and has no end date. Upgrade any time for bookings, your full menu, weekly times and trading alerts.'}
+          </p>
+          <div className="flex flex-wrap gap-3 items-center">
+            {(['pro', 'premium'] as const).map((id) => (
+              <form key={id} action="/api/checkout" method="post">
+                <input type="hidden" name="plan" value={id} />
+                {region && <input type="hidden" name="region" value={region} />}
+                <button
+                  className="rounded-full px-6 py-3 text-[15px] font-semibold text-white"
+                  style={{ backgroundColor: id === 'pro' ? 'var(--primary)' : 'var(--teal)' }}
+                >
+                  {trialEnds && id === 'pro' ? 'Keep' : 'Get'} {PAID_PLANS[id].name} - {formatPrice(PAID_PLANS[id].priceCents)}/mo
+                </button>
+              </form>
+            ))}
+            <ComparePlans />
+          </div>
+          <p className="text-[12px] mt-3" style={{ color: 'var(--muted)' }}>
+            Prices include GST. A paid plan starts, and is charged, on the day you upgrade. Cancel any time. If your region
+            still has a founding spot, you&apos;ll get Premium free for 12 months instead.
+          </p>
+        </>
+      )}
     </section>
+  );
+}
+
+function ComparePlans() {
+  return (
+    <a href="/join#pricing" className="text-[14px] underline" style={{ color: 'var(--muted)' }}>
+      Compare plans
+    </a>
   );
 }

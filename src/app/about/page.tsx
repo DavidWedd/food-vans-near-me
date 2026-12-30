@@ -32,7 +32,7 @@ export default function AboutPage() {
       <p>
         A simple way to tell customers where you are, without another app to manage. Update your location
         from your phone in seconds and get found by people nearby.{' '}
-        <Link href="/join">See how it works and our founding-vendor offer</Link>.
+        <Link href="/join">It&apos;s free to list. See how it works and our founding-vendor offer</Link>.
       </p>
 
       <h2>Starting in Tasmania</h2>

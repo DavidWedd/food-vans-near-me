@@ -1,8 +1,8 @@
 import { FOUNDING_SPOT_MAILTO } from '@/lib/business';
-import type { PlanId, RegionId } from '@/lib/plans';
+import type { PaidPlanId, RegionId } from '@/lib/plans';
 
 /**
- * Sends the vendor to Stripe Checkout for a plan. Works without JavaScript (plain form post).
+ * Sends the vendor to Stripe Checkout for a paid plan. Works without JavaScript (plain form post).
  * If Stripe isn't configured, it falls back to the founding-spot email.
  */
 export function PlanButton({
@@ -13,7 +13,7 @@ export function PlanButton({
   style,
   children,
 }: {
-  plan: PlanId;
+  plan: PaidPlanId;
   /** The region the vendor picked on the Join page, if any. */
   region?: RegionId;
   enabled: boolean;

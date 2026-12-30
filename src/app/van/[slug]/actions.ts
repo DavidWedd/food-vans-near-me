@@ -2,7 +2,7 @@
 
 import { createAdminClient } from '@/lib/supabase/admin';
 import { escapeHtml, sendEmail } from '@/lib/email';
-import { hasFeature } from '@/lib/plans';
+import { effectiveTier, hasFeature } from '@/lib/plans';
 
 export type EnquiryResult = { ok: true } | { ok: false; error: string };
 
@@ -34,10 +34,10 @@ export async function submitEnquiry(vendorId: string, formData: FormData): Promi
 
   const { data: vendor } = await db
     .from('vendors')
-    .select('id, business_name, status, subscription_tier, email, vendor_private(owner_email)')
+    .select('id, business_name, status, subscription_tier, pro_trial_ends_at, email, vendor_private(owner_email)')
     .eq('id', vendorId)
     .maybeSingle();
-  if (!vendor || vendor.status !== 'approved' || !hasFeature(vendor.subscription_tier, 'enquiries')) {
+  if (!vendor || vendor.status !== 'approved' || !hasFeature(effectiveTier(vendor), 'enquiries')) {
     return { ok: false, error: 'This van isn\'t taking enquiries here. Please contact them directly.' };
   }
   const priv = Array.isArray(vendor.vendor_private) ? vendor.vendor_private[0] : vendor.vendor_private;

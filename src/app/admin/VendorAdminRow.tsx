@@ -18,6 +18,10 @@ export interface AdminVendor {
   subscription_tier: string;
   founding: boolean;
   plan_status: string | null;
+  pro_trial_until: string | null;
+  region: string | null;
+  abn: string | null;
+  food_registration: string | null;
   admin_notes: string;
   vendor_of_week: boolean;
   created_at: string;
@@ -81,7 +85,11 @@ export function VendorAdminRow({ vendor: v }: { vendor: AdminVendor }) {
         </span>
       </div>
 
-      <div className="mt-3 text-[14px]" style={{ color: 'var(--text)' }}>
+      <p className="mt-3 text-[14px]" style={{ color: 'var(--text)' }}>
+        <strong>Checks:</strong> region {v.region ?? 'not given'} · ABN {v.abn ?? 'not given'} · food registration{' '}
+        {v.food_registration ?? 'not given'}
+      </p>
+      <div className="mt-1 text-[14px]" style={{ color: 'var(--text)' }}>
         <strong>Stripe:</strong>{' '}
         {v.stripe ? (
           <>
@@ -100,11 +108,12 @@ export function VendorAdminRow({ vendor: v }: { vendor: AdminVendor }) {
             )}
           </>
         ) : (
-          <span style={{ color: 'var(--muted)' }}>no sign-up found for this email</span>
+          <span style={{ color: 'var(--muted)' }}>no paid plan</span>
         )}
         <span style={{ color: 'var(--muted)' }}>
           {' '}
-          · on the site: {v.subscription_tier}
+          · on the site: {v.subscription_tier === 'basic' ? 'free' : v.subscription_tier}
+          {v.pro_trial_until ? ` (Pro trial until ${fmt(v.pro_trial_until)})` : ''}
           {v.founding ? ' (founding)' : ''}
           {v.plan_status ? `, ${v.plan_status}` : ''}
         </span>{' '}
@@ -172,7 +181,7 @@ export function VendorAdminRow({ vendor: v }: { vendor: AdminVendor }) {
         </summary>
         <div className="mt-3 grid sm:grid-cols-[160px_auto_1fr] gap-3 items-center">
           <select value={tier} onChange={(e) => setTier(e.target.value)} className={inputClass} style={inputStyle} aria-label="Plan">
-            <option value="basic">Basic</option>
+            <option value="basic">Free</option>
             <option value="pro">Pro</option>
             <option value="premium">Premium</option>
           </select>

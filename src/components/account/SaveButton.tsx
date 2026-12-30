@@ -7,7 +7,7 @@ import { createBrowserSupabase } from '@/lib/supabase/browser';
 import { toggleFavourite } from '@/app/account/actions';
 
 /** "Save" heart on a van's page. Logged-out visitors are sent to log in first. */
-export function SaveButton({ vendorId, slug }: { vendorId: string; slug: string }) {
+export function SaveButton({ vendorId, slug, alerts }: { vendorId: string; slug: string; alerts: boolean }) {
   const router = useRouter();
   const [state, setState] = useState<'unknown' | 'out' | 'saved' | 'not-saved'>('unknown');
   const [message, setMessage] = useState<string | null>(null);
@@ -37,7 +37,7 @@ export function SaveButton({ vendorId, slug }: { vendorId: string; slug: string 
       const r = await toggleFavourite(vendorId);
       if (r.ok) {
         setState(r.saved ? 'saved' : 'not-saved');
-        setMessage(r.saved ? 'Saved - we\'ll email you when they\'re trading.' : null);
+        setMessage(r.saved ? (alerts ? 'Saved - we\'ll email you when they\'re trading.' : 'Saved to your list.') : null);
       }
     });
   };
@@ -60,7 +60,14 @@ export function SaveButton({ vendorId, slug }: { vendorId: string; slug: string 
         {saved ? 'Saved' : 'Save'}
       </button>
       <span className="text-[13px]" style={{ color: 'var(--muted)' }}>
-        {message ?? (saved ? 'You\'ll get an email when they\'re trading.' : 'Get an email when they start trading.')}
+        {message ??
+          (alerts
+            ? saved
+              ? 'You\'ll get an email when they\'re trading.'
+              : 'Get an email when they start trading.'
+            : saved
+              ? 'On your saved list.'
+              : 'Keep this van on your saved list.')}
       </span>
     </div>
   );

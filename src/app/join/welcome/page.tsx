@@ -46,7 +46,7 @@ export default async function WelcomePage({
         <p>
           <strong>You&apos;re a founding vendor.</strong> Your {signUp.planName ?? ''} plan is free for 12 months.
           We&apos;ll email you well before the free year ends, and nothing is charged unless you add a card and
-          choose to continue.
+          choose to continue. If you don&apos;t, you simply move to the Free plan and stay on the map.
         </p>
       )}
       {signUp && !signUp.founding && (
