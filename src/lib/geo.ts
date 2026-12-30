@@ -116,10 +116,13 @@ async function lookup(q: string, types: string, opts: { keep?: boolean; signal?:
  * Only searches the live area (Tasmania for now), so "Kingston" finds Kingston TAS rather than Kingston ACT.
  * Returns null if there's no token, no match, or the request fails.
  */
-export async function geocodePlace(query: string, signal?: AbortSignal): Promise<SearchCentre | null> {
+export async function geocodePlace(
+  query: string,
+  opts: { signal?: AbortSignal; keep?: boolean } = {}
+): Promise<SearchCentre | null> {
   const q = query.trim();
   if (q.length < 3) return null;
-  return lookup(q, 'postcode,place,locality,neighborhood', { signal });
+  return lookup(q, 'postcode,place,locality,neighborhood', opts);
 }
 
 /**

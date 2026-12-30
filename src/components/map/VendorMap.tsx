@@ -26,12 +26,15 @@ const DEFAULT_ZOOM = 12;
 const esc = (v: string | null | undefined) =>
   String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
+/** Vans that aren't trading get a smaller, grey "Based here" pin. */
+const pinSize = (vendor: Vendor, live: boolean) => (!live ? 32 : vendor.subscription_tier === 'premium' ? 50 : 40);
+
 function createPinHtml(vendor: Vendor, live: boolean): string {
   const emoji = cuisineEmoji[vendor.cuisine_type[0]] || '🍽️';
   const bg = live ? 'var(--primary, #E07B00)' : '#9CA3AF';
   // Premium vans get a bigger pin with a gold ring and a star
-  const featured = vendor.subscription_tier === 'premium';
-  const size = featured ? 50 : 40;
+  const featured = live && vendor.subscription_tier === 'premium';
+  const size = pinSize(vendor, live);
   const ring = featured ? 'border:3px solid #F5B301;box-shadow:0 0 0 3px white,0 3px 12px rgba(0,0,0,0.35);' : 'border:2px solid white;box-shadow:0 2px 10px rgba(0,0,0,0.3);';
   const star = featured
     ? '<span style="position:absolute;top:-6px;right:-6px;width:20px;height:20px;border-radius:50%;background:#F5B301;color:white;font-size:12px;display:flex;align-items:center;justify-content:center;border:2px solid white;">★</span>'
@@ -40,14 +43,14 @@ function createPinHtml(vendor: Vendor, live: boolean): string {
     position:relative;width:${size}px;height:${size}px;border-radius:50%;
     background:${bg};
     display:flex;align-items:center;justify-content:center;
-    font-size:${featured ? 22 : 18}px;${ring}cursor:pointer;
+    font-size:${featured ? 22 : live ? 18 : 14}px;${ring}cursor:pointer;
     transition:transform 0.15s ease;
-  " aria-label="${esc(vendor.business_name)}${featured ? ' (featured)' : ''}">${emoji}${star}</div>`;
+  " aria-label="${esc(vendor.business_name)}${featured ? ' (featured)' : ''}${live ? '' : ' (based here, not trading now)'}">${emoji}${star}</div>`;
 }
 
 function createPopupHtml(vendor: Vendor, live: boolean, spot: VendorLocation | undefined): string {
   const statusBg = live ? '#437A22' : '#9CA3AF';
-  const statusLabel = live ? (spot?.source === 'schedule' ? 'Usually here now' : 'Open Now') : 'Closed';
+  const statusLabel = live ? (spot?.source === 'schedule' ? 'Usually here now' : 'Open Now') : 'Not trading right now';
   const distance = vendor.distance_km != null
     ? `<span style="color:var(--muted,#7A776F);font-size:12px;">${vendor.distance_km.toFixed(1)}km away</span>`
     : '';
@@ -59,7 +62,7 @@ function createPopupHtml(vendor: Vendor, live: boolean, spot: VendorLocation | u
   <p style="font-size:12px;color:var(--muted,#7A776F);margin:0 0 8px;">
     ${live && spot?.source === 'live' && spot.event_name
       ? `${esc(spot.event_name)}, ${esc(spot.suburb || vendor.suburb)}`
-      : `${esc(vendor.suburb)}, ${esc(vendor.state)}`}
+      : `${live ? '' : 'Based in '}${esc(vendor.suburb)}, ${esc(vendor.state)}`}
   </p>
   <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
     <span style="background:${statusBg};color:white;font-size:11px;padding:2px 8px;border-radius:999px;font-weight:700;">
@@ -127,12 +130,12 @@ export default function VendorMap({
       const spots: (VendorLocation | undefined)[] = vendor.live_locations?.length ? vendor.live_locations : [vendor.location];
       spots.forEach((spot) => {
       const live = isVendorLive(spot);
-      const lat = spot?.lat ?? 0;
-      const lng = spot?.lng ?? 0;
-      if (!lat && !lng) return;
+      const at = live ? spot : vendor.home;
+      if (!at) return;
+      const { lat, lng } = at;
 
-      const featured = vendor.subscription_tier === 'premium';
-      const size = featured ? 50 : 40;
+      const featured = live && vendor.subscription_tier === 'premium';
+      const size = pinSize(vendor, live);
       const icon = L.divIcon({
         className: '',
         html: createPinHtml(vendor, live),
@@ -142,7 +145,7 @@ export default function VendorMap({
       });
 
       // Featured pins sit on top of other pins
-      const marker = L.marker([lat, lng], { icon, zIndexOffset: featured ? 1000 : 0 });
+      const marker = L.marker([lat, lng], { icon, zIndexOffset: featured ? 1000 : live ? 500 : 0 });
       marker.bindPopup(createPopupHtml(vendor, live, spot), {
         closeButton: true,
         maxWidth: 260,
@@ -216,14 +219,10 @@ export default function VendorMap({
     } else if (vendors.length < 2) {
       // Opening view: the whole live area (Tasmania for now)
       map.fitBounds(liveBounds(), { padding: [10, 10] });
-    } else if (vendors.some((v) => v.location?.lat)) {
-      // Fit bounds to markers if we have any
-      try {
-        const bounds = clusterGroup.getBounds();
-        if (bounds.isValid()) {
-          map.fitBounds(bounds, { padding: [40, 40], maxZoom: 13 });
-        }
-      } catch {}
+    } else {
+      // Fit the pins, or the whole live area if there aren't any
+      const bounds = clusterGroup.getBounds();
+      map.fitBounds(bounds.isValid() ? bounds : liveBounds(), { padding: [40, 40], maxZoom: 13 });
     }
 
     // Geolocation button

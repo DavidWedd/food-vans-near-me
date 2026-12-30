@@ -65,6 +65,16 @@ function normaliseUrl(v: string) {
   return /^https?:\/\//i.test(v) ? v : `https://${v}`;
 }
 
+/** The "Based here" point the form found for the home suburb, if it's somewhere we're live. */
+function homeFrom(formData: FormData, suburb: string) {
+  const lat = Number(formData.get('home_lat') || NaN);
+  const lng = Number(formData.get('home_lng') || NaN);
+  const state = formData.get('state');
+  if (!suburb || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  if (!isInLiveArea(lat, lng, typeof state === 'string' ? state : null)) return null;
+  return { home_lat: lat, home_lng: lng, state: isStateCode(state) ? state : guessState(lat, lng) };
+}
+
 /** Creates or updates the logged-in vendor's listing. */
 export async function saveListing(formData: FormData): Promise<ActionResult> {
   const { supabase, user, vendor } = await myVendor();
@@ -87,8 +97,12 @@ export async function saveListing(formData: FormData): Promise<ActionResult> {
     facebook_url: normaliseUrl(clean(formData.get('facebook_url'), 200)) || null,
   };
 
+  const home = homeFrom(formData, fields.suburb);
   if (vendor) {
-    const { error } = await supabase.from('vendors').update(fields).eq('id', vendor.id);
+    // Keep the old pin if the suburb hasn't changed and the map lookup failed this time
+    const { data: before } = await supabase.from('vendors').select('suburb').eq('id', vendor.id).single();
+    const pin = home ?? (before?.suburb === fields.suburb ? {} : { home_lat: null, home_lng: null });
+    const { error } = await supabase.from('vendors').update({ ...fields, ...pin }).eq('id', vendor.id);
     if (error) return { ok: false, error: 'Sorry, that didn\'t save. Please try again.' };
     refreshPublic(vendor.slug);
     return { ok: true, message: 'Saved.' };
@@ -98,7 +112,7 @@ export async function saveListing(formData: FormData): Promise<ActionResult> {
   const base = slugify(business_name);
   for (let attempt = 0; attempt < 5; attempt++) {
     const slug = attempt === 0 ? base : `${base}-${Math.random().toString(36).slice(2, 6)}`;
-    const { error } = await supabase.from('vendors').insert({ ...fields, slug });
+    const { error } = await supabase.from('vendors').insert({ ...fields, ...(home ?? {}), slug });
     if (!error) {
       // If they've already signed up through Stripe, pick up their plan straight away
       await syncVendorByEmail(user.email);

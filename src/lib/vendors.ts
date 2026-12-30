@@ -60,6 +60,7 @@ export function toVendor(row: any): Vendor {
     facebook_url: row.facebook_url ?? undefined,
     state: (row.state ?? 'TAS') as AustralianState,
     suburb: row.suburb ?? '',
+    home: row.home_lat != null && row.home_lng != null ? { lat: row.home_lat, lng: row.home_lng } : undefined,
     is_active: row.status === 'approved',
     subscription_tier: row.subscription_tier ?? 'basic',
     live_locations: liveLocations,

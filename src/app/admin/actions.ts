@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { after } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { isPlanId } from '@/lib/plans';
+import { guessState, isInLiveArea, isStateCode } from '@/lib/regions';
 import { syncVendorByEmail } from '@/lib/stripe-sync';
 import { notifyApproved } from '@/lib/notify';
 
@@ -165,6 +166,10 @@ export async function addVendor(formData: FormData): Promise<AdminResult> {
   if (ownerEmail && !EMAIL_RE.test(ownerEmail)) return { ok: false, error: 'Please check the owner\'s email.' };
   const instagram = get('instagram_handle', 100).replace(/^https?:\/\/(www\.)?instagram\.com\//i, '').replace(/^@/, '').replace(/\/.*$/, '');
   const website = get('website_url', 200);
+  const lat = Number(formData.get('home_lat') || NaN);
+  const lng = Number(formData.get('home_lng') || NaN);
+  const state = get('state', 3);
+  const home = isInLiveArea(lat, lng, state) ? { home_lat: lat, home_lng: lng, state: isStateCode(state) ? state : guessState(lat, lng) } : {};
   const fields = {
     business_name,
     suburb: get('suburb', 60),
@@ -174,6 +179,7 @@ export async function addVendor(formData: FormData): Promise<AdminResult> {
     website_url: website ? (/^https?:\/\//i.test(website) ? website : `https://${website}`) : null,
     phone: get('phone', 30) || null,
     status: formData.get('publish') === 'on' ? 'approved' : 'pending',
+    ...home,
   };
 
   const base = slugify(business_name);

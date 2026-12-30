@@ -77,7 +77,7 @@ export default function HomeClient({ vendors, vendorOfWeekId }: { vendors: Vendo
 
     const controller = new AbortController();
     const timer = setTimeout(async () => {
-      const place = await geocodePlace(q, controller.signal);
+      const place = await geocodePlace(q, { signal: controller.signal });
       if (place) {
         setFilters((f) => (f.searchQuery.trim() === q ? { ...f, centre: place } : f));
         trackSearch(place.lat, place.lng, place.label, 'place');
