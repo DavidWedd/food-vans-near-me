@@ -1,3 +1,5 @@
+import type { RegionId } from '@/lib/plans';
+
 export type CuisineType =
   | 'coffee' | 'tacos' | 'bbq' | 'asian' | 'dessert'
   | 'burgers' | 'vegan' | 'pizza' | 'thai' | 'japanese'
@@ -63,6 +65,8 @@ export interface Market {
   state: AustralianState;
   lat: number;
   lng: number;
+  /** Part of the state, for the buttons on the Markets page. */
+  region: RegionId;
   frequency: string;
   day_of_week?: string;
   cover_photo_url?: string;

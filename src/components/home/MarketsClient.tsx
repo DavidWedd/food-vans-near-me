@@ -1,16 +1,27 @@
 'use client';
 
+import { useState } from 'react';
 import Link from 'next/link';
 import { ExternalLink, MapPin, Calendar } from 'lucide-react';
 import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 import { SEED_MARKETS } from '@/lib/seed-data';
+import { FOUNDING_REGIONS, type RegionId } from '@/lib/plans';
 import type { Vendor } from '@/types';
 import { Badge } from '@/components/ui/Badge';
 import { MarketCover } from '@/components/ui/MarketCover';
 
 export default function MarketsClient({ vendors }: { vendors: Vendor[] }) {
-  const filtered = SEED_MARKETS;
+  const [region, setRegion] = useState<RegionId | 'all'>('all');
+  const filtered = region === 'all' ? SEED_MARKETS : SEED_MARKETS.filter((m) => m.region === region);
+  const regionButtons: { id: RegionId | 'all'; label: string; count: number }[] = [
+    { id: 'all', label: 'All', count: SEED_MARKETS.length },
+    ...FOUNDING_REGIONS.map((r) => ({
+      id: r.id,
+      label: r.name,
+      count: SEED_MARKETS.filter((m) => m.region === r.id).length,
+    })),
+  ];
 
   // Find vendors that attend each market based on schedule location name
   const getMarketVendors = (marketName: string) =>
@@ -47,6 +58,27 @@ export default function MarketsClient({ vendors }: { vendors: Vendor[] }) {
 
         {/* Markets grid */}
         <div className="max-w-5xl mx-auto px-4 py-10">
+          <div className="flex flex-wrap gap-2 mb-6" role="group" aria-label="Show markets by region">
+            {regionButtons.map((r) => {
+              const active = r.id === region;
+              return (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => setRegion(r.id)}
+                  aria-pressed={active}
+                  className="rounded-full px-4 py-2 text-[14px] font-semibold border min-h-[44px] transition-colors"
+                  style={{
+                    backgroundColor: active ? 'var(--primary)' : 'transparent',
+                    color: active ? 'white' : 'var(--text)',
+                    borderColor: active ? 'var(--primary)' : 'var(--border)',
+                  }}
+                >
+                  {r.label} ({r.count})
+                </button>
+              );
+            })}
+          </div>
           {filtered.length === 0 ? (
             <div className="text-center py-20">
               <p className="text-5xl mb-4">🏪</p>
