@@ -360,7 +360,7 @@ export default function HomeClient({ vendors, vendorOfWeekId }: { vendors: Vendo
               className="text-[22px] font-bold mb-6"
               style={{ fontFamily: 'var(--font-display)', color: 'var(--text)' }}
             >
-              Markets where you&apos;ll find food vans
+              Markets around Tasmania
             </h2>
             <div className="flex gap-5 overflow-x-auto pb-4 -mx-4 px-4">
               {SEED_MARKETS.map((market) => (
