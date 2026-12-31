@@ -177,10 +177,12 @@ export default function VendorMap({
     map.addLayer(clusterGroup);
 
     // Market pins: grouped when they're close together, separately from the vans,
-    // so a statewide view isn't covered in pins
+    // so a statewide view isn't covered in pins. Own layer, just below the van pins (600).
+    map.createPane('markets').style.zIndex = '590';
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const marketGroup = (L as any).markerClusterGroup({
       maxClusterRadius: 40,
+      clusterPane: 'markets',
       disableClusteringAtZoom: 13,
       showCoverageOnHover: false,
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -202,8 +204,7 @@ export default function VendorMap({
         iconAnchor: [17, 17],
         popupAnchor: [0, -20],
       });
-      // Below the van pins
-      const pin = L.marker([m.lat, m.lng], { icon, zIndexOffset: -500 }).bindPopup(
+      const pin = L.marker([m.lat, m.lng], { icon, pane: 'markets' }).bindPopup(
           `<div style="font-family:Satoshi,ui-sans-serif,sans-serif;padding:12px;min-width:180px;max-width:240px;">
             <p style="font-weight:700;font-size:15px;color:#2A2520;margin:0 0 4px;">${esc(m.name)}</p>
             <p style="font-size:12px;color:#7A776F;margin:0 0 8px;">${esc(m.day_of_week)}</p>
