@@ -176,7 +176,26 @@ export default function VendorMap({
 
     map.addLayer(clusterGroup);
 
-    // Market pins
+    // Market pins: grouped when they're close together, separately from the vans,
+    // so a statewide view isn't covered in pins. Own layer, just below the van pins (600).
+    map.createPane('markets').style.zIndex = '590';
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const marketGroup = (L as any).markerClusterGroup({
+      maxClusterRadius: 40,
+      clusterPane: 'markets',
+      disableClusteringAtZoom: 13,
+      showCoverageOnHover: false,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      iconCreateFunction: (cluster: any) => {
+        const count = cluster.getChildCount();
+        return L.divIcon({
+          className: '',
+          html: `<div role="img" style="width:38px;height:38px;border-radius:10px;background:#01696F;color:white;display:flex;align-items:center;justify-content:center;font-family:Satoshi,ui-sans-serif,sans-serif;font-weight:700;font-size:15px;box-shadow:0 2px 8px rgba(0,0,0,0.3);border:2px solid white;" aria-label="${count} markets, zoom in to see them">${count}</div>`,
+          iconSize: [38, 38],
+          iconAnchor: [19, 19],
+        });
+      },
+    });
     markets.forEach((m) => {
       const icon = L.divIcon({
         className: '',
@@ -185,17 +204,17 @@ export default function VendorMap({
         iconAnchor: [17, 17],
         popupAnchor: [0, -20],
       });
-      L.marker([m.lat, m.lng], { icon })
-        .bindPopup(
+      const pin = L.marker([m.lat, m.lng], { icon, pane: 'markets' }).bindPopup(
           `<div style="font-family:Satoshi,ui-sans-serif,sans-serif;padding:12px;min-width:180px;max-width:240px;">
             <p style="font-weight:700;font-size:15px;color:#2A2520;margin:0 0 4px;">${esc(m.name)}</p>
             <p style="font-size:12px;color:#7A776F;margin:0 0 8px;">${esc(m.day_of_week)}</p>
             <a href="/markets/${encodeURIComponent(m.slug)}" style="color:#E07B00;font-size:13px;font-weight:700;text-decoration:none;">Market details →</a>
           </div>`,
           { maxWidth: 260 }
-        )
-        .addTo(map);
+        );
+      marketGroup.addLayer(pin);
     });
+    map.addLayer(marketGroup);
 
     if (centre) {
       // Show the search area: a circle of the chosen radius around the centre

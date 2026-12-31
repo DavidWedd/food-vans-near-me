@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 export const metadata: Metadata = {
   title: 'Markets & Events - Food Vans Near Me',
   description:
-    'Tasmanian markets where you can find food vans, from Salamanca and Farm Gate in Hobart to Harvest and World Street Eats in Launceston, Evandale and the Devonport Twilight Market.',
+    'Markets all around Tasmania, with days, times and a map, from Salamanca and Farm Gate in Hobart to Launceston, the East Coast, the Huon and the North West.',
   alternates: { canonical: '/markets' },
 };
 
